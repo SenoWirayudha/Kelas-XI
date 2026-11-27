@@ -1,19 +1,11 @@
 package com.komputerkit.moview.ui.fragment
 
-import android.app.Dialog
 import android.os.Bundle
 import android.text.Html
-import android.text.SpannableStringBuilder
-import android.text.Spanned
-import android.text.style.StyleSpan
-import android.text.style.UnderlineSpan
-import android.text.style.URLSpan
 import android.text.method.LinkMovementMethod
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.EditText
-import android.widget.FrameLayout
 import android.widget.PopupMenu
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
@@ -21,7 +13,6 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
-import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.komputerkit.moview.R
@@ -29,11 +20,10 @@ import com.komputerkit.moview.util.showSnackbar
 import com.komputerkit.moview.util.SnackbarType
 import com.komputerkit.moview.util.applyInterButtons
 import com.komputerkit.moview.data.model.Comment
-import com.komputerkit.moview.databinding.BottomSheetCommentsBinding
 import com.komputerkit.moview.databinding.BottomSheetEntryActionsBinding
 import com.komputerkit.moview.databinding.FragmentReviewDetailBinding
-import com.komputerkit.moview.ui.adapter.CommentAdapter
 import com.komputerkit.moview.ui.adapter.LikedReviewAdapter
+import com.komputerkit.moview.ui.common.CommentsBottomSheet
 import com.komputerkit.moview.ui.viewmodel.ReviewDetailViewModel
 import com.komputerkit.moview.util.loadBackdrop
 import com.komputerkit.moview.util.loadPoster
@@ -45,12 +35,12 @@ class ReviewDetailFragment : Fragment() {
     
     private val viewModel: ReviewDetailViewModel by viewModels()
     private val args: ReviewDetailFragmentArgs by navArgs()
-    
-    private var commentsBottomSheet: BottomSheetDialog? = null
-    private var commentsBinding: BottomSheetCommentsBinding? = null
-    private lateinit var commentAdapter: CommentAdapter
+
     private lateinit var likedReviewsAdapter: LikedReviewAdapter
     private var savedScrollY: Int = 0
+
+    /** Shared comments sheet (same component the list screens use). */
+    private lateinit var commentsSheet: CommentsBottomSheet
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -65,6 +55,9 @@ class ReviewDetailFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         
         setupLikedReviewsRecyclerView()
+        // Before the observers: the comment-count observer may open the sheet
+        // immediately when a retained view model still holds a count.
+        setupCommentsSheet()
         setupObservers()
         setupClickListeners()
         
@@ -199,7 +192,7 @@ class ReviewDetailFragment : Fragment() {
             binding.tvCommentCount.text = count.toString()
             
             // Auto-open comments if navigated from notification
-            if (args.openComments && count > 0 && commentsBottomSheet == null) {
+            if (args.openComments && count > 0 && !commentsSheet.isShowing) {
                 // Post with slight delay to ensure UI is ready
                 view?.postDelayed({
                     showCommentsBottomSheet()
@@ -410,207 +403,35 @@ class ReviewDetailFragment : Fragment() {
         }
     }
 
+    /** Wires the shared comments sheet to this screen's review view model. */
+    private fun setupCommentsSheet() {
+        commentsSheet = CommentsBottomSheet(
+            fragment = this,
+            source = object : CommentsBottomSheet.CommentSource {
+                override val comments get() = viewModel.comments
+                override val currentUserId: Int
+                    get() = requireContext()
+                        .getSharedPreferences("MoviewPrefs", android.content.Context.MODE_PRIVATE)
+                        .getInt("userId", 0)
+                override val replyingTo get() = viewModel.replyingTo
+
+                override fun refreshComments() = viewModel.refreshComments()
+                override fun setReplyTarget(comment: Comment) = viewModel.setReplyTarget(comment)
+                override fun clearReplyTarget() = viewModel.clearReplyTarget()
+                override fun addComment(commentHtml: String) = viewModel.addComment(commentHtml)
+                override fun deleteComment(commentId: Int) = viewModel.deleteComment(commentId)
+                override fun flagComment(commentId: Int) = viewModel.flagComment(commentId)
+            },
+            onProfileClick = { userId ->
+                val action = ReviewDetailFragmentDirections.actionReviewDetailToProfile(userId)
+                findNavController().navigate(action)
+            }
+        )
+    }
+
+    /** Review comments use the same sheet as the film list screens. */
     private fun showCommentsBottomSheet() {
-        // Always refresh data when showing bottom sheet
-        viewModel.refreshComments()
-        
-        if (commentsBottomSheet == null) {
-            commentsBottomSheet = BottomSheetDialog(requireContext(), R.style.BottomSheetDialogTheme)
-            commentsBinding = BottomSheetCommentsBinding.inflate(layoutInflater)
-            commentsBottomSheet?.setContentView(commentsBinding!!.root)
-            
-            setupCommentsBottomSheet()
-            
-            // Setup bottom sheet behavior
-            commentsBottomSheet?.setOnShowListener { dialog ->
-                val bottomSheet = (dialog as BottomSheetDialog).findViewById<FrameLayout>(
-                    com.google.android.material.R.id.design_bottom_sheet
-                )
-                bottomSheet?.let {
-                    val behavior = BottomSheetBehavior.from(it)
-                    
-                    // Set max height to 75% of screen, prevent full screen expansion
-                    val displayMetrics = resources.displayMetrics
-                    val screenHeight = displayMetrics.heightPixels
-                    val maxHeight = (screenHeight * 0.75).toInt()
-                    
-                    // Set fixed height
-                    val layoutParams = it.layoutParams
-                    layoutParams.height = maxHeight
-                    it.layoutParams = layoutParams
-                    
-                    behavior.peekHeight = maxHeight
-                    behavior.state = BottomSheetBehavior.STATE_EXPANDED
-                    behavior.isHideable = true
-                    behavior.skipCollapsed = true
-                    behavior.isDraggable = true
-                }
-            }
-        }
-        
-        commentsBottomSheet?.show()
-    }
-
-    private fun setupCommentsBottomSheet() {
-        commentsBinding?.apply {
-            // Setup RecyclerView
-            commentAdapter = CommentAdapter(
-                currentUserId = getCurrentUserId(),
-                onProfileClick = { userId ->
-                    commentsBottomSheet?.dismiss()
-                    val action = ReviewDetailFragmentDirections.actionReviewDetailToProfile(userId)
-                    findNavController().navigate(action)
-                },
-                onReplyClick = { comment ->
-                    viewModel.setReplyTarget(comment)
-                    showAddCommentBottomSheet()
-                },
-                onDeleteClick = { comment ->
-                    showDeleteCommentDialog(comment)
-                },
-                onFlagClick = { comment ->
-                    showFlagCommentDialog(comment)
-                }
-            )
-            
-            rvComments.apply {
-                layoutManager = LinearLayoutManager(requireContext())
-                adapter = commentAdapter
-            }
-            
-            // Observe comments
-            viewModel.comments.observe(viewLifecycleOwner) { comments ->
-                android.util.Log.d("ReviewDetail", "Comments updated: ${comments.size} top-level comments")
-                commentAdapter.submitList(comments)
-                // Count all comments including replies
-                val totalCount = comments.sumOf { 1 + it.replies.size }
-                android.util.Log.d("ReviewDetail", "Total count with replies: $totalCount")
-                tvTitle.text = "Comments ($totalCount)"
-                // Stop refresh animation if it's running
-                swipeRefresh.isRefreshing = false
-            }
-            
-            // Setup swipe to refresh
-            swipeRefresh.setOnRefreshListener {
-                viewModel.refreshComments()
-            }
-            
-            // Set refresh colors
-            swipeRefresh.setColorSchemeResources(
-                R.color.accent_blue,
-                R.color.pink_like,
-                R.color.star_yellow
-            )
-            
-            btnClose.setOnClickListener {
-                commentsBottomSheet?.dismiss()
-            }
-            
-            fabAddComment.setOnClickListener {
-                viewModel.clearReplyTarget()
-                showAddCommentBottomSheet()
-            }
-        }
-    }
-
-    private fun showAddCommentBottomSheet() {
-        val addCommentSheet = BottomSheetDialog(requireContext(), R.style.BottomSheetDialogTheme)
-        val dialogBinding = com.komputerkit.moview.databinding.DialogAddCommentBinding.inflate(layoutInflater)
-        addCommentSheet.setContentView(dialogBinding.root)
-        
-        // Setup bottom sheet behavior
-        addCommentSheet.setOnShowListener { dialog ->
-            val bottomSheet = (dialog as BottomSheetDialog).findViewById<FrameLayout>(
-                com.google.android.material.R.id.design_bottom_sheet
-            )
-            bottomSheet?.let {
-                val behavior = BottomSheetBehavior.from(it)
-                behavior.state = BottomSheetBehavior.STATE_EXPANDED
-                behavior.skipCollapsed = true
-            }
-        }
-        
-        // Show reply reference if replying to a comment
-        viewModel.replyingTo.value?.let { replyComment ->
-            dialogBinding.layoutReference?.visibility = View.VISIBLE
-            dialogBinding.tvReferenceText?.text = "Replying to @${replyComment.username}: ${replyComment.commentText}"
-        } ?: run {
-            dialogBinding.layoutReference?.visibility = View.GONE
-        }
-        
-        // Handle close button on reference layout
-        dialogBinding.btnCloseReference?.setOnClickListener {
-            viewModel.clearReplyTarget()
-            dialogBinding.layoutReference?.visibility = View.GONE
-        }
-        
-        // Formatting toolbar buttons
-        dialogBinding.btnBold?.setOnClickListener {
-            applyStyleSpan(dialogBinding.etComment, android.graphics.Typeface.BOLD)
-        }
-        
-        dialogBinding.btnItalic?.setOnClickListener {
-            applyStyleSpan(dialogBinding.etComment, android.graphics.Typeface.ITALIC)
-        }
-        
-        dialogBinding.btnUnderline?.setOnClickListener {
-            applyUnderlineSpan(dialogBinding.etComment)
-        }
-        
-        dialogBinding.btnLink?.setOnClickListener {
-            showInsertLinkDialog(dialogBinding.etComment)
-        }
-        
-        // Character count and preview
-        dialogBinding.etComment.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: android.text.Editable?) {
-                val text = s?.toString() ?: ""
-                val length = text.length
-                dialogBinding.tvCharCount.text = "$length/500"
-                
-                // Change color if approaching limit
-                if (length > 450) {
-                    dialogBinding.tvCharCount.setTextColor(requireContext().getColor(R.color.pink_like))
-                } else {
-                    dialogBinding.tvCharCount.setTextColor(requireContext().getColor(R.color.text_secondary))
-                }
-            }
-        })
-        
-        dialogBinding.btnCancel.setOnClickListener {
-            viewModel.clearReplyTarget()
-            addCommentSheet.dismiss()
-        }
-        
-        dialogBinding.btnPost.setOnClickListener {
-            val commentSpannable = dialogBinding.etComment.text
-            val commentText = spannableToHtml(commentSpannable)
-            if (commentText.isNotEmpty()) {
-                viewModel.addComment(commentText)
-                addCommentSheet.dismiss()
-                showSnackbar("Comment posted", SnackbarType.SUCCESS)
-                
-                // Refresh comments list after a delay to ensure server has processed
-                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                    viewModel.refreshComments()
-                }, 500)
-            }
-        }
-        
-        addCommentSheet.setOnDismissListener {
-            viewModel.clearReplyTarget()
-        }
-        
-        addCommentSheet.show()
-        
-        // Show keyboard automatically
-        dialogBinding.etComment.requestFocus()
-        dialogBinding.etComment.postDelayed({
-            val imm = requireContext().getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-            imm.showSoftInput(dialogBinding.etComment, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
-        }, 200)
+        commentsSheet.show()
     }
 
     private fun formatCount(count: Int): String {
@@ -618,158 +439,6 @@ class ReviewDetailFragment : Fragment() {
             count >= 1000 -> String.format("%.1fk", count / 1000.0)
             else -> count.toString()
         }
-    }
-    
-    private fun spannableToHtml(spannable: CharSequence): String {
-        if (spannable !is Spanned) {
-            return spannable.toString()
-        }
-        
-        val html = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
-            Html.toHtml(spannable, Html.TO_HTML_PARAGRAPH_LINES_CONSECUTIVE)
-        } else {
-            @Suppress("DEPRECATION")
-            Html.toHtml(spannable)
-        }
-        
-        // Clean up extra HTML tags added by Android
-        return html
-            .replace("<p dir=\"ltr\">", "")
-            .replace("</p>", "")
-            .replace("\n", "")
-            .trim()
-    }
-    
-    private fun applyStyleSpan(editText: EditText, style: Int) {
-        val start = editText.selectionStart
-        val end = editText.selectionEnd
-        
-        if (start == end) {
-            showSnackbar("Please select text first", SnackbarType.ERROR)
-            return
-        }
-        
-        val spannable = editText.text as? SpannableStringBuilder ?: SpannableStringBuilder(editText.text)
-        
-        // Check if style already exists
-        val existingSpans = spannable.getSpans(start, end, StyleSpan::class.java)
-        val hasStyle = existingSpans.any { it.style == style }
-        
-        if (hasStyle) {
-            // Remove the style
-            existingSpans.filter { it.style == style }.forEach { spannable.removeSpan(it) }
-        } else {
-            // Add the style
-            spannable.setSpan(
-                StyleSpan(style),
-                start,
-                end,
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-            )
-        }
-        
-        editText.setText(spannable)
-        editText.setSelection(start, end)
-    }
-    
-    private fun applyUnderlineSpan(editText: EditText) {
-        val start = editText.selectionStart
-        val end = editText.selectionEnd
-        
-        if (start == end) {
-            showSnackbar("Please select text first", SnackbarType.ERROR)
-            return
-        }
-        
-        val spannable = editText.text as? SpannableStringBuilder ?: SpannableStringBuilder(editText.text)
-        
-        // Check if underline already exists
-        val existingSpans = spannable.getSpans(start, end, UnderlineSpan::class.java)
-        
-        if (existingSpans.isNotEmpty()) {
-            // Remove underline
-            existingSpans.forEach { spannable.removeSpan(it) }
-        } else {
-            // Add underline
-            spannable.setSpan(
-                UnderlineSpan(),
-                start,
-                end,
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-            )
-        }
-        
-        editText.setText(spannable)
-        editText.setSelection(start, end)
-    }
-    
-    private fun showInsertLinkDialog(editText: EditText) {
-        val dialogView = layoutInflater.inflate(R.layout.dialog_insert_link, null)
-        val etLinkText = dialogView.findViewById<EditText>(R.id.et_link_text)
-        val etLinkUrl = dialogView.findViewById<EditText>(R.id.et_link_url)
-        
-        val start = editText.selectionStart
-        val end = editText.selectionEnd
-        
-        // Pre-fill text with selected text if any
-        if (start != end) {
-            etLinkText.setText(editText.text.substring(start, end))
-        }
-        
-        AlertDialog.Builder(requireContext())
-            .setTitle("Insert Link")
-            .setView(dialogView)
-            .setPositiveButton("Insert") { _, _ ->
-                val url = etLinkUrl.text.toString().trim()
-                var linkText = etLinkText.text.toString().trim()
-                
-                if (url.isEmpty()) {
-                    showSnackbar("Please enter URL", SnackbarType.ERROR)
-                    return@setPositiveButton
-                }
-                
-                // Ensure URL has https:// prefix
-                val fullUrl = if (!url.startsWith("http://") && !url.startsWith("https://")) {
-                    "https://$url"
-                } else {
-                    url
-                }
-                
-                if (linkText.isEmpty()) {
-                    linkText = fullUrl
-                }
-                
-                val spannable = editText.text as? SpannableStringBuilder ?: SpannableStringBuilder(editText.text)
-                val currentStart = editText.selectionStart
-                val currentEnd = editText.selectionEnd
-                
-                if (currentStart != currentEnd) {
-                    // Replace selected text with link
-                    spannable.replace(currentStart, currentEnd, linkText)
-                    spannable.setSpan(
-                        URLSpan(fullUrl),
-                        currentStart,
-                        currentStart + linkText.length,
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                    )
-                    editText.setText(spannable)
-                    editText.setSelection(currentStart + linkText.length)
-                } else {
-                    // Insert link at cursor position
-                    spannable.insert(currentStart, linkText)
-                    spannable.setSpan(
-                        URLSpan(fullUrl),
-                        currentStart,
-                        currentStart + linkText.length,
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                    )
-                    editText.setText(spannable)
-                    editText.setSelection(currentStart + linkText.length)
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-            .applyInterButtons()
     }
     
     private fun showOptionsMenu(view: View) {
@@ -899,36 +568,6 @@ class ReviewDetailFragment : Fragment() {
             viewModel.deleteEntry(review.reviewId, review.id)
         }
     }
-    
-    private fun getCurrentUserId(): Int {
-        val prefs = requireContext().getSharedPreferences("MoviewPrefs", android.content.Context.MODE_PRIVATE)
-        return prefs.getInt("userId", 0)
-    }
-    
-    private fun showDeleteCommentDialog(comment: Comment) {
-        AlertDialog.Builder(requireContext())
-            .setTitle("Delete Comment")
-            .setMessage("Are you sure you want to delete this comment?")
-            .setPositiveButton("Delete") { _, _ ->
-                viewModel.deleteComment(comment.id)
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-            .applyInterButtons()
-    }
-    
-    private fun showFlagCommentDialog(comment: Comment) {
-        AlertDialog.Builder(requireContext())
-            .setTitle("Report Comment")
-            .setMessage("Report this comment as inappropriate?")
-            .setPositiveButton("Report") { _, _ ->
-                viewModel.flagComment(comment.id)
-                showSnackbar("Comment reported", SnackbarType.SUCCESS)
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-            .applyInterButtons()
-    }
 
     override fun onStop() {
         super.onStop()
@@ -937,8 +576,7 @@ class ReviewDetailFragment : Fragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
-        commentsBinding = null
-        commentsBottomSheet = null
+        if (::commentsSheet.isInitialized) commentsSheet.destroy()
         _binding = null
     }
 }

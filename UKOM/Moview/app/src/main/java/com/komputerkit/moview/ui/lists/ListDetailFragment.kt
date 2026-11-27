@@ -11,17 +11,16 @@ import androidx.navigation.fragment.navArgs
 import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.DefaultItemAnimator
 import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.komputerkit.moview.R
+import com.komputerkit.moview.data.model.Comment
 import com.komputerkit.moview.data.model.FilmList
 import com.komputerkit.moview.data.model.FilmListItem
 import com.komputerkit.moview.data.model.Movie
-import com.komputerkit.moview.databinding.BottomSheetCommentsBinding
 import com.komputerkit.moview.databinding.BottomSheetEntryActionsBinding
 import com.komputerkit.moview.databinding.FragmentListDetailBinding
-import com.komputerkit.moview.ui.adapter.CommentAdapter
+import com.komputerkit.moview.ui.common.CommentsBottomSheet
 import com.komputerkit.moview.ui.common.DurationFilter
 import com.komputerkit.moview.ui.common.FilterSheetDialog
 import com.komputerkit.moview.ui.common.FilterSheetOptions
@@ -48,7 +47,9 @@ class ListDetailFragment : Fragment() {
     private lateinit var gridAdapter: ListPosterAdapter
     private lateinit var headerAdapter: ListDetailHeaderAdapter
     private var currentList: FilmList? = null
-    private var commentCount: Int = 0
+
+    /** Shared comments sheet (same component as the review screen). */
+    private lateinit var commentsSheet: CommentsBottomSheet
 
     private lateinit var gridSizing: PosterGridSizingDecoration
 
@@ -141,6 +142,7 @@ class ListDetailFragment : Fragment() {
         binding.btnFilter.setOnClickListener { showFilterSheet() }
 
         observe()
+        setupCommentsSheet()
 
         // Let the enter slide finish before the (possibly long) list is parsed
         // and bound; a brief placeholder covers the gap.
@@ -183,7 +185,6 @@ class ListDetailFragment : Fragment() {
         }
 
         viewModel.commentCount.observe(viewLifecycleOwner) { count ->
-            commentCount = count
             headerAdapter.setCommentCount(count)
         }
 
@@ -469,99 +470,43 @@ class ListDetailFragment : Fragment() {
             .show()
     }
 
-    /** Reuses the review screen's comments sheet, including its fixed height
-     *  so the "+" FAB is visible without scrolling. */
-    private fun showCommentsSheet() {
-        viewModel.loadComments(listId)
+    /** Wires the shared comments sheet (same component the review screen uses). */
+    private fun setupCommentsSheet() {
+        commentsSheet = CommentsBottomSheet(
+            fragment = this,
+            source = object : CommentsBottomSheet.CommentSource {
+                override val comments get() = viewModel.comments
+                override val currentUserId get() = viewModel.currentUserId
+                override val replyingTo get() = viewModel.replyingTo
 
-        val dialog = BottomSheetDialog(requireContext(), R.style.BottomSheetDialogTheme)
-        val sheet = BottomSheetCommentsBinding.inflate(layoutInflater)
-        dialog.setContentView(sheet.root)
-        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        dialog.window?.setDimAmount(0.4f)
-
-        // Same 75%-of-screen height the review screen uses.
-        dialog.setOnShowListener {
-            val bottomSheet = (it as BottomSheetDialog).findViewById<android.widget.FrameLayout>(
-                com.google.android.material.R.id.design_bottom_sheet
-            )
-            bottomSheet?.let { sheetView ->
-                val behavior = BottomSheetBehavior.from(sheetView)
-                val maxHeight = (resources.displayMetrics.heightPixels * 0.75).toInt()
-                sheetView.layoutParams = sheetView.layoutParams.apply { height = maxHeight }
-                behavior.peekHeight = maxHeight
-                behavior.state = BottomSheetBehavior.STATE_EXPANDED
-                behavior.isHideable = true
-                behavior.skipCollapsed = true
-                behavior.isDraggable = true
+                override fun refreshComments() = viewModel.loadComments(listId)
+                override fun setReplyTarget(comment: Comment) = viewModel.setReplyTarget(comment)
+                override fun clearReplyTarget() = viewModel.clearReplyTarget()
+                override fun addComment(commentHtml: String) = viewModel.addComment(listId, commentHtml)
+                override fun deleteComment(commentId: Int) =
+                    viewModel.deleteComment(listId, commentId)
+                override fun flagComment(commentId: Int) =
+                    viewModel.flagComment(listId, commentId)
+            },
+            onProfileClick = { userId ->
+                findNavController().navigate(
+                    R.id.action_listDetail_to_profile,
+                    Bundle().apply { putInt("userId", userId) }
+                )
             }
-        }
-
-        sheet.layoutReference.visibility = View.GONE
-        sheet.btnClose.setOnClickListener { dialog.dismiss() }
-
-        val adapter = CommentAdapter(
-            currentUserId = viewModel.currentUserId,
-            onProfileClick = { },
-            onReplyClick = { },
-            onDeleteClick = { },
-            onFlagClick = { }
         )
-        // Without a layout manager the RecyclerView measures zero rows, so the
-        // list count updates but no comment is ever drawn.
-        sheet.rvComments.layoutManager = LinearLayoutManager(requireContext())
-        sheet.rvComments.adapter = adapter
-
-        viewModel.comments.observe(viewLifecycleOwner) { comments ->
-            adapter.submitList(comments)
-            sheet.tvTitle.text = "Comments (${comments.size})"
-            commentCount = comments.size
-            headerAdapter.setCommentCount(comments.size)
-        }
-
-        sheet.fabAddComment.setOnClickListener {
-            showAddCommentSheet()
-        }
-
-        dialog.show()
     }
 
-    /** Reuses the app's existing add-comment input sheet and posts to the list. */
-    private fun showAddCommentSheet() {
-        val sheetDialog = BottomSheetDialog(requireContext(), R.style.BottomSheetDialogTheme)
-        val sheet = com.komputerkit.moview.databinding.DialogAddCommentBinding.inflate(layoutInflater)
-        sheetDialog.setContentView(sheet.root)
-
-        sheetDialog.setOnShowListener { dialog ->
-            val bottomSheet = (dialog as BottomSheetDialog).findViewById<android.widget.FrameLayout>(
-                com.google.android.material.R.id.design_bottom_sheet
-            )
-            bottomSheet?.let {
-                val behavior = BottomSheetBehavior.from(it)
-                behavior.state = BottomSheetBehavior.STATE_EXPANDED
-                behavior.skipCollapsed = true
-            }
-        }
-
-        sheet.layoutReference.visibility = View.GONE
-        sheet.btnCancel.setOnClickListener { sheetDialog.dismiss() }
-
-        sheet.btnPost.setOnClickListener {
-            val text = sheet.etComment.text?.toString()?.trim().orEmpty()
-            if (text.isEmpty()) {
-                showSnackbar("Komentar tidak boleh kosong.", SnackbarType.ERROR)
-                return@setOnClickListener
-            }
-
-            viewModel.addComment(listId, text)
-            sheetDialog.dismiss()
-        }
-
-        sheetDialog.show()
+    /** Opens the shared comments sheet for this list (comment, reply, delete). */
+    private fun showCommentsSheet() {
+        // Keep the header count fresh even before the sheet is opened.
+        viewModel.loadComments(listId)
+        commentsSheet.show()
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
+        if (::commentsSheet.isInitialized) commentsSheet.destroy()
         _binding = null
     }
 

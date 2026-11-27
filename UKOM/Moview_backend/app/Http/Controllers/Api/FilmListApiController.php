@@ -571,8 +571,11 @@ class FilmListApiController extends Controller
             return response()->json(['success' => false, 'message' => 'List ini privat.'], 403);
         }
 
-        $comments = FilmListComment::with('user')
+        // Same shape as review comments: top-level rows, each carrying its replies.
+        $comments = FilmListComment::with(['user.userProfile', 'replies.user.userProfile'])
             ->where('film_list_id', $list->id)
+            ->whereIn('status', ['published', 'flagged'])
+            ->whereNull('parent_id')
             ->orderBy('created_at')
             ->get();
 
@@ -582,7 +585,7 @@ class FilmListApiController extends Controller
         ]);
     }
 
-    /** POST /users/{userId}/lists/{listId}/comments { content } */
+    /** POST /users/{userId}/lists/{listId}/comments { content, parent_id? } */
     public function addComment(Request $request, $userId, $listId)
     {
         $list = FilmList::find($listId);
@@ -596,20 +599,95 @@ class FilmListApiController extends Controller
 
         $validated = $request->validate([
             'content' => 'required|string|max:1000',
+            'parent_id' => 'nullable|integer',
         ]);
+
+        // Replies are one level deep, like review comments: replying to a reply
+        // attaches to the same top-level comment.
+        $parentId = null;
+        if (!empty($validated['parent_id'])) {
+            $parent = FilmListComment::where('film_list_id', $list->id)
+                ->where('id', $validated['parent_id'])
+                ->first();
+
+            if (!$parent) {
+                return response()->json(['success' => false, 'message' => 'Komentar induk tidak ditemukan.'], 404);
+            }
+            $parentId = $parent->parent_id ?: $parent->id;
+        }
 
         $comment = FilmListComment::create([
             'film_list_id' => $list->id,
             'user_id' => (int) $userId,
             'content' => trim($validated['content']),
+            'parent_id' => $parentId,
+            'status' => 'published',
         ]);
 
-        $comment->load('user');
+        $comment->load('user.userProfile');
 
         return response()->json([
             'success' => true,
             'data' => $this->formatComment($comment),
         ], 201);
+    }
+
+    /** DELETE /users/{userId}/lists/{listId}/comments/{commentId} */
+    public function deleteComment($userId, $listId, $commentId)
+    {
+        $list = FilmList::find($listId);
+
+        if (!$list) {
+            return $this->notFound();
+        }
+
+        $comment = FilmListComment::where('film_list_id', $list->id)
+            ->where('id', $commentId)
+            ->first();
+
+        if (!$comment) {
+            return response()->json(['success' => false, 'message' => 'Komentar tidak ditemukan.'], 404);
+        }
+        if ((int) $comment->user_id !== (int) $userId) {
+            return response()->json(['success' => false, 'message' => 'Komentar ini bukan milik Anda.'], 403);
+        }
+
+        // Replies go with their parent, mirroring the review comment endpoint.
+        FilmListComment::where('parent_id', $comment->id)->delete();
+        $comment->delete();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Komentar berhasil dihapus.',
+        ]);
+    }
+
+    /** POST /users/{userId}/lists/{listId}/comments/{commentId}/flag */
+    public function flagComment($userId, $listId, $commentId)
+    {
+        $list = FilmList::find($listId);
+
+        if (!$list) {
+            return $this->notFound();
+        }
+
+        $comment = FilmListComment::where('film_list_id', $list->id)
+            ->where('id', $commentId)
+            ->first();
+
+        if (!$comment) {
+            return response()->json(['success' => false, 'message' => 'Komentar tidak ditemukan.'], 404);
+        }
+        if ((int) $comment->user_id === (int) $userId) {
+            return response()->json(['success' => false, 'message' => 'Anda tidak bisa melaporkan komentar sendiri.'], 400);
+        }
+
+        $comment->update(['status' => 'flagged']);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Komentar dilaporkan.',
+        ]);
     }
 
     private function formatComment(FilmListComment $comment): array
@@ -624,8 +702,13 @@ class FilmListApiController extends Controller
                     : null,
             ],
             'content' => $comment->content,
+            'parent_id' => $comment->parent_id,
+            'status' => $comment->status ?? 'published',
             'created_at' => optional($comment->created_at)->format('Y-m-d H:i:s'),
             'time_ago' => optional($comment->created_at)->diffForHumans(short: true),
+            'replies' => $comment->relationLoaded('replies')
+                ? $comment->replies->map(fn (FilmListComment $reply) => $this->formatComment($reply))->values()
+                : [],
         ];
     }
 

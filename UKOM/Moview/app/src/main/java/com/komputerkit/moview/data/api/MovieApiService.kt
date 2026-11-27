@@ -705,4 +705,18 @@ interface MovieApiService {
         @Path("listId") listId: Int,
         @Body request: AddListCommentRequest
     ): ApiResponse<FilmListCommentDto>
+
+    @DELETE("users/{userId}/lists/{listId}/comments/{commentId}")
+    suspend fun deleteListComment(
+        @Path("userId") userId: Int,
+        @Path("listId") listId: Int,
+        @Path("commentId") commentId: Int
+    ): ApiResponse<Any>
+
+    @POST("users/{userId}/lists/{listId}/comments/{commentId}/flag")
+    suspend fun flagListComment(
+        @Path("userId") userId: Int,
+        @Path("listId") listId: Int,
+        @Path("commentId") commentId: Int
+    ): ApiResponse<Any>
 }

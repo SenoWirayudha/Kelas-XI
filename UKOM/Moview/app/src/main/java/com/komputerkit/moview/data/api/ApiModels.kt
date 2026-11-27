@@ -1156,7 +1156,10 @@ data class FilmListCommentDto(
     val user: FilmListCommentUserDto? = null,
     val content: String = "",
     val created_at: String? = null,
-    val time_ago: String? = null
+    val time_ago: String? = null,
+    val parent_id: Int? = null,
+    val status: String = "published",
+    val replies: List<FilmListCommentDto>? = null
 )
 
 data class FilmListCommentUserDto(
@@ -1165,4 +1168,7 @@ data class FilmListCommentUserDto(
     val profile_photo: String? = null
 )
 
-data class AddListCommentRequest(val content: String)
+data class AddListCommentRequest(
+    val content: String,
+    val parent_id: Int? = null
+)

@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.komputerkit.moview.data.api.AddListItemsRequest
 import com.komputerkit.moview.data.api.AddListCommentRequest
 import com.komputerkit.moview.data.api.CreateFilmListRequest
+import com.komputerkit.moview.data.api.FilmListCommentDto
 import com.komputerkit.moview.data.api.FilmListDto
 import com.komputerkit.moview.data.api.FilmListItemDto
 import com.komputerkit.moview.data.api.MovieApiService
@@ -72,6 +73,10 @@ class FilmListViewModel(application: Application) : AndroidViewModel(application
 
     private val _commentCount = MutableLiveData(0)
     val commentCount: LiveData<Int> = _commentCount
+
+    /** Comment the next input answers (null = top-level comment). */
+    private val _replyingTo = MutableLiveData<Comment?>(null)
+    val replyingTo: LiveData<Comment?> = _replyingTo
 
     // ---- Lists overview -------------------------------------------------
 
@@ -426,25 +431,38 @@ class FilmListViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             try {
                 val response = api.getListComments(listId, currentUserId)
-                val mapped = response.data.orEmpty().map { dto ->
-                    Comment(
-                        id = dto.id,
-                        // Lists have no review; 0 keeps the review-only actions inert.
-                        reviewId = 0,
-                        userId = dto.user?.id ?: 0,
-                        username = dto.user?.username.orEmpty(),
-                        userAvatar = dto.user?.profile_photo?.let { ServerConfig.fixUrl(it) }.orEmpty(),
-                        commentText = dto.content,
-                        timeAgo = dto.time_ago.orEmpty(),
-                        likeCount = 0
-                    )
-                }
+                val mapped = response.data.orEmpty().map { it.toComment() }
                 _comments.postValue(mapped)
-                _commentCount.postValue(mapped.size)
+                // Same count the review sheet shows: replies included.
+                _commentCount.postValue(mapped.sumOf { 1 + it.replies.size })
             } catch (e: Exception) {
                 _error.postValue(messageOf(e))
             }
         }
+    }
+
+    /** Maps a list comment (and its nested replies) into the shared comment model. */
+    private fun FilmListCommentDto.toComment(): Comment = Comment(
+        id = id,
+        // Lists have no review; 0 keeps the review-only actions inert.
+        reviewId = 0,
+        userId = user?.id ?: 0,
+        username = user?.username.orEmpty(),
+        userAvatar = user?.profile_photo?.let { ServerConfig.fixUrl(it) }.orEmpty(),
+        commentText = content,
+        timeAgo = time_ago.orEmpty(),
+        likeCount = 0,
+        parentId = parent_id,
+        replies = replies.orEmpty().map { it.toComment() }.toMutableList(),
+        status = status
+    )
+
+    fun setReplyTarget(comment: Comment) {
+        _replyingTo.value = comment
+    }
+
+    fun clearReplyTarget() {
+        _replyingTo.value = null
     }
 
     fun addComment(listId: Int, content: String) {
@@ -454,14 +472,44 @@ class FilmListViewModel(application: Application) : AndroidViewModel(application
             return
         }
 
+        // Null for a plain comment, the parent id when the input is in reply mode.
+        val parentId = _replyingTo.value?.id
+
         viewModelScope.launch {
             try {
-                val response = api.addListComment(currentUserId, listId, AddListCommentRequest(text))
+                val response = api.addListComment(
+                    currentUserId,
+                    listId,
+                    AddListCommentRequest(text, parentId)
+                )
                 if (response.success) {
+                    _replyingTo.postValue(null)
                     loadComments(listId)
                 } else {
                     _error.postValue(response.message ?: "Gagal mengirim komentar.")
                 }
+            } catch (e: Exception) {
+                _error.postValue(messageOf(e))
+            }
+        }
+    }
+
+    fun deleteComment(listId: Int, commentId: Int) {
+        viewModelScope.launch {
+            try {
+                api.deleteListComment(currentUserId, listId, commentId)
+                loadComments(listId)
+            } catch (e: Exception) {
+                _error.postValue(messageOf(e))
+            }
+        }
+    }
+
+    fun flagComment(listId: Int, commentId: Int) {
+        viewModelScope.launch {
+            try {
+                api.flagListComment(currentUserId, listId, commentId)
+                loadComments(listId)
             } catch (e: Exception) {
                 _error.postValue(messageOf(e))
             }
