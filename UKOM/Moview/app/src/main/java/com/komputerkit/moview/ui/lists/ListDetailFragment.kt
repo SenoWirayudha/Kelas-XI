@@ -94,7 +94,8 @@ class ListDetailFragment : Fragment() {
         )
         headerAdapter = ListDetailHeaderAdapter(
             onOwnerClick = { openOwnerProfile() },
-            onCommentsClick = { showCommentsSheet() }
+            onCommentsClick = { showCommentsSheet() },
+            onLikeClick = { viewModel.toggleListLike(listId) }
         )
 
         // One list: header item + poster cells share the same pool & scrolling.
@@ -152,6 +153,7 @@ class ListDetailFragment : Fragment() {
             initialLoadStarted = true
             viewModel.loadDetail(listId)
             viewModel.loadComments(listId)
+            viewModel.loadListLike(listId)
         }
 
         // Poster/backdrop changed from the shared artwork screen.
@@ -172,6 +174,7 @@ class ListDetailFragment : Fragment() {
         if (!initialLoadStarted) return
         viewModel.loadDetail(listId)
         viewModel.loadComments(listId)
+        viewModel.loadListLike(listId)
     }
 
     private fun observe() {
@@ -186,6 +189,14 @@ class ListDetailFragment : Fragment() {
 
         viewModel.commentCount.observe(viewLifecycleOwner) { count ->
             headerAdapter.setCommentCount(count)
+        }
+
+        viewModel.listLiked.observe(viewLifecycleOwner) { liked ->
+            headerAdapter.setLikes(liked, viewModel.listLikeCount.value ?: 0)
+        }
+
+        viewModel.listLikeCount.observe(viewLifecycleOwner) { count ->
+            headerAdapter.setLikes(viewModel.listLiked.value == true, count)
         }
 
         viewModel.error.observe(viewLifecycleOwner) { message ->

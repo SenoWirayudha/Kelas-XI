@@ -174,19 +174,35 @@ class FilmListViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /** Active source tab for the Lists screen of a film. */
+    var listsScope: String = SCOPE_ALL
+        private set
+
+    /** Active sort for that screen (default: latest first). */
+    var listsSort: String = SORT_LATEST
+        private set
+
     /**
-     * Public lists that contain [movieId], newest first.
-     * @param friendsOnly true = only lists from users the viewer follows.
+     * Lists that contain [movieId] for the chosen [scope], ordered by [sort].
+     * Scope/sort live here so switching tabs never resets the sort.
      */
-    fun loadListsForMovie(movieId: Int, friendsOnly: Boolean, clearFirst: Boolean = true) {
-        if (clearFirst) _movieLists.value = emptyList()
+    fun loadListsForMovie(
+        movieId: Int,
+        scope: String = listsScope,
+        sort: String = listsSort,
+        clearFirst: Boolean = true
+    ) {
+        listsScope = scope
+        listsSort = sort
         _isLoading.value = true
+        if (clearFirst) _movieLists.value = emptyList()
         viewModelScope.launch {
             try {
                 val response = api.getMovieLists(
                     movieId = movieId,
                     viewerId = currentUserId,
-                    scope = if (friendsOnly) "friends" else "all"
+                    scope = scope,
+                    sort = sort
                 )
                 // Mapping happens off the main thread so the tab switch stays smooth.
                 val lists = withContext(Dispatchers.Default) {
@@ -355,6 +371,58 @@ class FilmListViewModel(application: Application) : AndroidViewModel(application
                 _error.postValue(messageOf(e))
             } finally {
                 _isLoading.postValue(false)
+            }
+        }
+    }
+
+    // ---- List likes -----------------------------------------------------
+
+    private val _listLiked = MutableLiveData(false)
+    val listLiked: LiveData<Boolean> = _listLiked
+
+    private val _listLikeCount = MutableLiveData(0)
+    val listLikeCount: LiveData<Int> = _listLikeCount
+
+    /** Guards double taps while a toggle request is in flight. */
+    private var likeRequestInFlight = false
+
+    /** Reads the viewer's like state for a list. Silent no-op without a session. */
+    fun loadListLike(listId: Int) {
+        val userId = currentUserId
+        if (userId <= 0 || listId <= 0) return
+        viewModelScope.launch {
+            try {
+                val response = api.checkListLike(userId, listId)
+                response.data?.let {
+                    _listLiked.postValue(it.is_liked)
+                    _listLikeCount.postValue(it.like_count)
+                }
+            } catch (e: Exception) {
+                // Non-fatal: the header keeps its last known state.
+            }
+        }
+    }
+
+    /** Like/unlike a list. The server response is the source of truth. */
+    fun toggleListLike(listId: Int) {
+        val userId = currentUserId
+        if (userId <= 0 || listId <= 0 || likeRequestInFlight) return
+        likeRequestInFlight = true
+        viewModelScope.launch {
+            try {
+                val response = api.toggleListLike(userId, listId)
+                if (response.success) {
+                    response.data?.let {
+                        _listLiked.postValue(it.is_liked)
+                        _listLikeCount.postValue(it.like_count)
+                    }
+                } else {
+                    _error.postValue(response.message ?: "Gagal menyukai list.")
+                }
+            } catch (e: Exception) {
+                _error.postValue(messageOf(e))
+            } finally {
+                likeRequestInFlight = false
             }
         }
     }
@@ -657,4 +725,17 @@ class FilmListViewModel(application: Application) : AndroidViewModel(application
         languages = languages.orEmpty(),
         productionHouses = production_houses.orEmpty()
     )
+
+    companion object {
+        /** Values match the `scope` query parameter of GET /movies/{id}/lists. */
+        const val SCOPE_ALL = "all"
+        const val SCOPE_FRIENDS = "friends"
+        const val SCOPE_OWN = "own"
+        const val SCOPE_LIKED = "liked"
+
+        /** Values match the `sort` query parameter. */
+        const val SORT_LATEST = "latest"
+        const val SORT_EARLIEST = "earliest"
+        const val SORT_POPULAR = "popular"
+    }
 }

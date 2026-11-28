@@ -1,8 +1,10 @@
 package com.komputerkit.moview.ui.lists
 
+import android.content.res.ColorStateList
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.komputerkit.moview.R
 import com.komputerkit.moview.data.model.FilmList
@@ -17,13 +19,17 @@ import com.komputerkit.moview.util.loadProfilePhoto
  */
 class ListDetailHeaderAdapter(
     private val onOwnerClick: () -> Unit,
-    private val onCommentsClick: () -> Unit
+    private val onCommentsClick: () -> Unit,
+    private val onLikeClick: () -> Unit
 ) : RecyclerView.Adapter<ListDetailHeaderAdapter.Holder>() {
 
     private var list: FilmList? = null
     private var isOwner: Boolean = false
     private var commentCount: Int = 0
     private var ownerFallbackAvatar: String? = null
+    /** Viewer's like state + total likes, owned by the view model. */
+    private var isLiked: Boolean = false
+    private var likeCount: Int = 0
     /** True when the active filter hides every film (the list itself is not empty). */
     private var filterEmpty: Boolean = false
 
@@ -49,6 +55,13 @@ class ListDetailHeaderAdapter(
 
     fun setCommentCount(count: Int) {
         commentCount = count
+        if (list != null) notifyItemChanged(0)
+    }
+
+    fun setLikes(liked: Boolean, count: Int) {
+        if (isLiked == liked && likeCount == count) return
+        isLiked = liked
+        likeCount = count
         if (list != null) notifyItemChanged(0)
     }
 
@@ -83,10 +96,23 @@ class ListDetailHeaderAdapter(
                 list.ownerAvatarUrl ?: if (isOwner) fallbackAvatar else null
             )
 
-            // Likes are not part of the list API yet; comment count comes from
-            // the comments LiveData.
-            binding.tvLikeCount.text = "0"
+            // Likes: filled heart + accent when the viewer liked this list,
+            // count comes from the like endpoints (same state as the server).
+            binding.ivLike.setImageResource(
+                if (isLiked) R.drawable.ic_heart_filled else R.drawable.ic_heart_outline
+            )
+            binding.ivLike.imageTintList = ColorStateList.valueOf(
+                ContextCompat.getColor(
+                    binding.root.context,
+                    if (isLiked) R.color.red else R.color.text_secondary
+                )
+            )
+            binding.tvLikeCount.text = likeCount.toString()
             binding.tvCommentCount.text = commentCount.toString()
+
+            // Whole icon + count is the touch target (40dp tall), not just the
+            // 18dp glyph: tapping either likes/unlikes the list.
+            binding.btnLike.setOnClickListener { onLikeClick() }
 
             // Hero backdrop = backdrop of film #1, only when the owner enabled it.
             // Without one the whole area (image + scrim/fade + spacing) is

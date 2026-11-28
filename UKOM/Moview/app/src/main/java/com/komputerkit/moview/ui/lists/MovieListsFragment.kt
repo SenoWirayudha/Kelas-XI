@@ -13,15 +13,19 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.tabs.TabLayout
 import com.komputerkit.moview.R
 import com.komputerkit.moview.databinding.FragmentMovieListsBinding
+import com.komputerkit.moview.ui.common.FilterSheetDialog
+import com.komputerkit.moview.ui.common.FilterSheetOptions
+import com.komputerkit.moview.ui.common.FilterSheetResult
 import com.komputerkit.moview.util.PagerSwipeGesture
 import com.komputerkit.moview.util.SnackbarType
 import com.komputerkit.moview.util.postponeEnterUntilLaidOut
 import com.komputerkit.moview.util.showSnackbar
 
 /**
- * "Lists" screen from Movie Detail: public lists containing this film.
- * Tab All = everyone (+ own private), Tab Friends = people the viewer follows.
- * Mirrors the Watch screen's tab + swipe behaviour.
+ * "Lists" screen from Movie Detail: lists containing this film.
+ * Tabs: All = everyone (+ own private), Friends = people the viewer follows,
+ * You = the viewer's own lists, Liked = other users' lists the viewer liked.
+ * Mirrors the review list's tab + sort behaviour.
  */
 class MovieListsFragment : Fragment() {
 
@@ -47,6 +51,7 @@ class MovieListsFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
 
         binding.btnBack.setOnClickListener { findNavController().navigateUp() }
+        binding.btnFilter.setOnClickListener { showSortSheet() }
 
         adapter = MovieListsAdapter(
             onClick = { list ->
@@ -72,22 +77,77 @@ class MovieListsFragment : Fragment() {
 
         // Defer the first load until the enter slide is done (same as the list screens).
         postponeEnterUntilLaidOut()
-        viewModel.loadListsForMovie(args.movieId, friendsOnly = false)
+        viewModel.loadListsForMovie(args.movieId, viewModel.listsScope, viewModel.listsSort)
     }
 
     private fun setupTabs() {
-        binding.tabLayout.addTab(binding.tabLayout.newTab().setText("All"))
-        binding.tabLayout.addTab(binding.tabLayout.newTab().setText("Friends"))
+        TAB_TITLES.forEach { title ->
+            binding.tabLayout.addTab(binding.tabLayout.newTab().setText(title))
+        }
+        // Restore the active tab (e.g. after rotation) before listening for changes.
+        currentTab = tabForScope(viewModel.listsScope)
+        binding.tabLayout.getTabAt(currentTab)?.select()
 
         binding.tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) {
                 currentTab = tab.position
-                viewModel.loadListsForMovie(args.movieId, friendsOnly = tab.position == 1)
+                // Keep the current sort: switching tabs only changes the source.
+                viewModel.loadListsForMovie(
+                    args.movieId,
+                    scopeForTab(tab.position),
+                    viewModel.listsSort
+                )
             }
 
             override fun onTabUnselected(tab: TabLayout.Tab?) = Unit
             override fun onTabReselected(tab: TabLayout.Tab?) = Unit
         })
+    }
+
+    private fun scopeForTab(position: Int): String = when (position) {
+        TAB_FRIENDS -> FilmListViewModel.SCOPE_FRIENDS
+        TAB_OWN -> FilmListViewModel.SCOPE_OWN
+        TAB_LIKED -> FilmListViewModel.SCOPE_LIKED
+        else -> FilmListViewModel.SCOPE_ALL
+    }
+
+    private fun tabForScope(scope: String): Int = when (scope) {
+        FilmListViewModel.SCOPE_FRIENDS -> TAB_FRIENDS
+        FilmListViewModel.SCOPE_OWN -> TAB_OWN
+        FilmListViewModel.SCOPE_LIKED -> TAB_LIKED
+        else -> TAB_ALL
+    }
+
+    /** Reuses the app-wide filter sheet, SORT category only. */
+    private fun showSortSheet() {
+        FilterSheetDialog(
+            context = requireContext(),
+            options = FilterSheetOptions(sortOptions = SORT_OPTIONS),
+            initial = FilterSheetResult(sortChoice = sortLabelFor(viewModel.listsSort)),
+            initialCategory = FilterSheetDialog.Category.SORT,
+            enabledCategories = setOf(FilterSheetDialog.Category.SORT),
+            onApply = { result ->
+                viewModel.loadListsForMovie(
+                    args.movieId,
+                    scope = viewModel.listsScope,
+                    sort = sortValueFor(result.sortChoice)
+                )
+                binding.rvLists.scrollToPosition(0)
+            }
+        ).show()
+    }
+
+    private fun sortLabelFor(value: String): String = when (value) {
+        FilmListViewModel.SORT_EARLIEST -> SORT_EARLIEST_LABEL
+        FilmListViewModel.SORT_POPULAR -> SORT_POPULAR_LABEL
+        else -> SORT_LATEST_LABEL
+    }
+
+    /** Sheet label -> stored sort (null = cleared, i.e. the default). */
+    private fun sortValueFor(label: String?): String = when (label) {
+        SORT_EARLIEST_LABEL -> FilmListViewModel.SORT_EARLIEST
+        SORT_POPULAR_LABEL -> FilmListViewModel.SORT_POPULAR
+        else -> FilmListViewModel.SORT_LATEST
     }
 
     /** Same pager feel as the Watch screen: tap a tab or swipe the content. */
@@ -120,13 +180,13 @@ class MovieListsFragment : Fragment() {
     private fun setupObservers() {
         viewModel.movieLists.observe(viewLifecycleOwner) { lists ->
             adapter.submitList(lists)
-            binding.tvEmpty.isVisible = lists.isEmpty() && viewModel.isLoading.value != true
+            updateEmptyState()
         }
 
         viewModel.isLoading.observe(viewLifecycleOwner) { loading ->
             binding.progressBar.isVisible = loading
             binding.rvLists.isVisible = !loading
-            if (loading) binding.tvEmpty.isVisible = false
+            updateEmptyState()
         }
 
         viewModel.error.observe(viewLifecycleOwner) { message ->
@@ -137,6 +197,19 @@ class MovieListsFragment : Fragment() {
         }
     }
 
+    /** One empty text per tab; shown centered while the list area is empty. */
+    private fun updateEmptyState() {
+        val empty = viewModel.movieLists.value.orEmpty().isEmpty() &&
+            viewModel.isLoading.value != true
+        binding.tvEmpty.isVisible = empty
+        binding.tvEmpty.text = when (viewModel.listsScope) {
+            FilmListViewModel.SCOPE_FRIENDS -> "Belum ada list dari teman yang berisi film ini"
+            FilmListViewModel.SCOPE_OWN -> "Kamu belum membuat list yang berisi film ini"
+            FilmListViewModel.SCOPE_LIKED -> "Belum ada list yang kamu like"
+            else -> "Belum ada list yang berisi film ini"
+        }
+    }
+
     override fun onDestroyView() {
         super.onDestroyView()
         viewModel.clearMovieLists()
@@ -144,6 +217,22 @@ class MovieListsFragment : Fragment() {
     }
 
     private companion object {
-        const val TAB_COUNT = 2
+        const val TAB_ALL = 0
+        const val TAB_FRIENDS = 1
+        const val TAB_OWN = 2
+        const val TAB_LIKED = 3
+        const val TAB_COUNT = 4
+
+        val TAB_TITLES = listOf("All", "Friends", "You", "Liked")
+
+        const val SORT_LATEST_LABEL = "Latest First"
+        const val SORT_EARLIEST_LABEL = "Earliest First"
+        const val SORT_POPULAR_LABEL = "Most Liked"
+
+        val SORT_OPTIONS = listOf(
+            SORT_LATEST_LABEL,
+            SORT_EARLIEST_LABEL,
+            SORT_POPULAR_LABEL
+        )
     }
 }

@@ -702,12 +702,28 @@ interface MovieApiService {
         @Query("viewer_id") viewerId: Int? = null
     ): ApiResponse<List<FilmListCommentDto>>
 
-    /** Public lists that contain a film; [scope] = "all" | "friends". */
+    /** Toggle the viewer's like on a list. */
+    @POST("users/{userId}/lists/{listId}/like")
+    suspend fun toggleListLike(
+        @Path("userId") userId: Int,
+        @Path("listId") listId: Int
+    ): ApiResponse<ListLikeDto>
+
+    /** Current like state + total like count for a list. */
+    @GET("users/{userId}/lists/{listId}/like")
+    suspend fun checkListLike(
+        @Path("userId") userId: Int,
+        @Path("listId") listId: Int
+    ): ApiResponse<ListLikeDto>
+
+    /** Public lists that contain a film; [scope] = all | friends | own | liked. */
     @GET("movies/{movieId}/lists")
     suspend fun getMovieLists(
         @Path("movieId") movieId: Int,
         @Query("viewer_id") viewerId: Int? = null,
-        @Query("scope") scope: String = "all"
+        @Query("scope") scope: String = "all",
+        /** latest | earliest | popular (like count) */
+        @Query("sort") sort: String = "latest"
     ): ApiResponse<List<FilmListDto>>
 
     @POST("users/{userId}/lists/{listId}/comments")

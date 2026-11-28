@@ -1077,6 +1077,12 @@ data class FilmListDto(
     val items: List<FilmListItemDto>? = null
 )
 
+/** Response of the list like toggle / check endpoints. */
+data class ListLikeDto(
+    val is_liked: Boolean = false,
+    val like_count: Int = 0
+)
+
 data class FilmListItemDto(
     val movie_id: Int,
     val position: Int,

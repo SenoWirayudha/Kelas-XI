@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\FilmList;
 use App\Models\FilmListComment;
 use App\Models\FilmListItem;
+use App\Models\FilmListLike;
 use App\Models\Movie;
 use App\Models\MovieMedia;
 use Illuminate\Http\Request;
@@ -73,36 +74,81 @@ class FilmListApiController extends Controller
     }
 
     /**
-     * GET /movies/{movieId}/lists?viewer_id=&scope=all|friends
+     * GET /movies/{movieId}/lists?viewer_id=&scope=all|friends|own|liked&sort=latest|earliest|popular
      *
-     * Public lists that contain the film, newest first. Private lists only show
-     * up for their owner on the "all" scope. "friends" narrows to lists from
-     * users the viewer follows.
+     * Lists that contain the film. Private lists only show up for their owner.
+     * Scope picks the source: everyone, followed users, the viewer's own lists,
+     * or lists the viewer liked (other users' lists only).
+     * Sort: latest / earliest by updated_at, popular by like count.
      */
     public function listsForMovie(Request $request, $movieId)
     {
         $viewerId = (int) $request->get('viewer_id', 0);
-        $scope = $request->get('scope', 'all') === 'friends' ? 'friends' : 'all';
+        $scope = $request->get('scope', 'all');
+        if (!in_array($scope, ['all', 'friends', 'own', 'liked'], true)) {
+            $scope = 'all';
+        }
+        $sort = $request->get('sort', 'latest');
 
         $query = FilmList::withCount('items')
+            ->withCount('likes as like_count')
             ->with('user.userProfile')
             ->whereIn('id', FilmListItem::where('movie_id', (int) $movieId)->select('film_list_id'))
             // Public for everyone; private only for its owner.
             ->where(function ($q) use ($viewerId) {
                 $q->where('visibility', FilmList::VISIBILITY_PUBLIC)
                     ->orWhere('user_id', $viewerId);
-            })
-            ->orderByDesc('updated_at');
+            });
 
-        if ($scope === 'friends') {
-            $followedIds = DB::table('followers')
-                ->where('follower_id', $viewerId)
-                ->pluck('user_id')
-                ->map(fn ($id) => (int) $id)
-                ->all();
+        switch ($scope) {
+            case 'friends':
+                $followedIds = DB::table('followers')
+                    ->where('follower_id', $viewerId)
+                    ->pluck('user_id')
+                    ->map(fn ($id) => (int) $id)
+                    ->all();
 
-            $query->whereIn('user_id', $followedIds)
-                ->where('visibility', FilmList::VISIBILITY_PUBLIC);
+                $query->whereIn('user_id', $followedIds)
+                    ->where('visibility', FilmList::VISIBILITY_PUBLIC);
+                break;
+            case 'own':
+                // Own lists, private ones included.
+                if ($viewerId > 0) {
+                    $query->where('user_id', $viewerId);
+                } else {
+                    $query->whereRaw('1 = 0');
+                }
+                break;
+            case 'liked':
+                // Public lists from other users that the viewer liked.
+                if ($viewerId > 0) {
+                    $query->where('user_id', '!=', $viewerId)
+                        ->where('visibility', FilmList::VISIBILITY_PUBLIC)
+                        ->whereExists(function ($sub) use ($viewerId) {
+                            $sub->select(DB::raw(1))
+                                ->from('film_list_likes')
+                                ->whereColumn('film_list_likes.film_list_id', 'film_lists.id')
+                                ->where('film_list_likes.user_id', $viewerId);
+                        });
+                } else {
+                    $query->whereRaw('1 = 0');
+                }
+                break;
+            default:
+                // 'all': every visible list holding the film.
+                break;
+        }
+
+        switch ($sort) {
+            case 'earliest':
+                $query->orderBy('updated_at');
+                break;
+            case 'popular':
+                $query->orderByDesc('like_count')->orderByDesc('updated_at');
+                break;
+            default:
+                $query->orderByDesc('updated_at');
+                break;
         }
 
         $lists = $query->get();
@@ -113,6 +159,53 @@ class FilmListApiController extends Controller
             // Total for the Film Detail card ("LISTS <count>").
             'total' => $lists->count(),
             'data' => $lists->map(fn (FilmList $list) => $this->formatList($list, $covers)),
+        ]);
+    }
+
+    /** POST /users/{userId}/lists/{listId}/like - toggle the viewer's like. */
+    public function toggleLike($userId, $listId)
+    {
+        $viewerId = (int) $userId;
+        $list = FilmList::findOrFail((int) $listId);
+
+        $existing = FilmListLike::where('film_list_id', $list->id)
+            ->where('user_id', $viewerId)
+            ->first();
+
+        if ($existing) {
+            $existing->delete();
+            $isLiked = false;
+        } else {
+            FilmListLike::create([
+                'film_list_id' => $list->id,
+                'user_id' => $viewerId,
+            ]);
+            $isLiked = true;
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'is_liked' => $isLiked,
+                'like_count' => FilmListLike::where('film_list_id', $list->id)->count(),
+            ],
+        ]);
+    }
+
+    /** GET /users/{userId}/lists/{listId}/like */
+    public function checkLike($userId, $listId)
+    {
+        $viewerId = (int) $userId;
+        $isLiked = FilmListLike::where('film_list_id', (int) $listId)
+            ->where('user_id', $viewerId)
+            ->exists();
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'is_liked' => $isLiked,
+                'like_count' => FilmListLike::where('film_list_id', (int) $listId)->count(),
+            ],
         ]);
     }
 
@@ -917,6 +1010,7 @@ class FilmListApiController extends Controller
             'use_backdrop' => (bool) $list->use_backdrop,
             'backdrop_media_id' => $list->backdrop_media_id,
             'items_count' => $list->items_count ?? ($list->relationLoaded('items') ? $list->items->count() : 0),
+            'like_count' => (int) ($list->like_count ?? 0),
             'poster_url' => $covers[$list->id]['poster_url'] ?? null,
             'backdrop_url' => $covers[$list->id]['backdrop_url'] ?? null,
             'poster_urls' => $covers[$list->id]['poster_urls'] ?? [],

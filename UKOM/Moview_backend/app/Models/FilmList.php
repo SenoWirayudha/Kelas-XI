@@ -38,6 +38,11 @@ class FilmList extends Model
         return $this->belongsTo(User::class);
     }
 
+    public function likes()
+    {
+        return $this->hasMany(FilmListLike::class, 'film_list_id');
+    }
+
     public function isRanked(): bool
     {
         return $this->type === self::TYPE_RANKED;
