@@ -338,15 +338,13 @@ class EditProfileFragment : Fragment() {
                 isBackdropEnabled = state.backdropEnabled
                 binding.switchBackdrop.isChecked = state.backdropEnabled
                 
-                // Backdrop is DERIVED from the draft favorite order: it is always
-                // the backdrop of the movie currently in the first filled slot.
-                // It must never come from state.backdropUrl, which is the saved
-                // #1 captured when the screen opened and goes stale the moment
-                // the user reorders the slots.
-                currentBackdropUrl = state.favoriteSlots
-                    .firstOrNull { it.movie != null }
-                    ?.movie?.backdropUrl
-                    ?.takeIf { it.isNotBlank() }
+                // Single rule (same helper as the save preview): a custom
+                // backdrop always wins; otherwise favorite #1's default, which
+                // follows drag reordering.
+                currentBackdropUrl = ProfileBackdropResolver.resolve(
+                    state.customBackdropUrl,
+                    state.favoriteSlots
+                )
                 
                 // Update favorites
                 favoriteSlotAdapter.submitList(state.favoriteSlots)

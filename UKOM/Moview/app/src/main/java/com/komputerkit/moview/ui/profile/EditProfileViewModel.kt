@@ -21,6 +21,8 @@ data class EditProfileUiState(
     val socialLink: String = "",
     val backdropEnabled: Boolean = false,
     val backdropUrl: String? = null,
+    /** User-chosen custom backdrop (takes priority over favorite #1's default). */
+    val customBackdropUrl: String? = null,
     val profilePhotoUrl: String? = null,
     // Read-only account info (Setting tab).
     val email: String? = null,
@@ -93,6 +95,14 @@ class EditProfileViewModel(application: Application) : AndroidViewModel(applicat
                     socialLink = profileResponse.profile.social_link ?: "",
                     backdropEnabled = profileResponse.profile.backdrop_enabled,
                     backdropUrl = profileResponse.profile.backdrop_url,
+                    // Load the saved custom image into the draft. Legacy rows
+                    // (flag missing) are detected by comparing it with the
+                    // default of favorite #1.
+                    customBackdropUrl = ProfileBackdropResolver.detectCustom(
+                        savedBackdropUrl = profileResponse.profile.backdrop_url,
+                        favoriteSlots = resolvedSlots,
+                        isCustomFlag = profileResponse.profile.backdrop_is_custom
+                    ),
                     profilePhotoUrl = profileResponse.profile.profile_photo_url,
                     email = profileResponse.user.email,
                     joinedAt = profileResponse.user.joined_at,
@@ -257,13 +267,14 @@ class EditProfileViewModel(application: Application) : AndroidViewModel(applicat
             // when the screen loaded (old favorite #1) and used to overwrite the
             // backdrop the backend had just derived from the reordered list.
 
-            // Keep the local preview in sync with the new position #1.
-            val firstFavoriteBackdrop = state.favoriteSlots
-                .firstOrNull { it.movie != null }
-                ?.movie?.backdropUrl
-                ?.takeIf { it.isNotBlank() }
+            // Keep the local preview in sync with the effective backdrop:
+            // a custom choice survives the save; without one, favorite #1 wins.
+            val effectiveBackdrop = ProfileBackdropResolver.resolve(
+                state.customBackdropUrl,
+                state.favoriteSlots
+            )
             _uiState.value = _uiState.value.copy(
-                backdropUrl = if (state.backdropEnabled) firstFavoriteBackdrop else null
+                backdropUrl = if (state.backdropEnabled) effectiveBackdrop else null
             )
 
             // Update SharedPreferences username
@@ -336,9 +347,11 @@ class EditProfileViewModel(application: Application) : AndroidViewModel(applicat
             try {
                 val success = repository.updateUserBackdrop(userId, backdropPath)
                 if (success) {
-                    // Update state immediately with new backdrop URL
+                    // Persisted by the server as the custom backdrop; the draft
+                    // state keeps it so reordering favorites cannot replace it.
                     _uiState.value = _uiState.value.copy(
                         backdropUrl = backdropPath,
+                        customBackdropUrl = backdropPath,
                         backdropEnabled = true
                     )
                     // Don't reload profile here to avoid overriding unsaved favorites

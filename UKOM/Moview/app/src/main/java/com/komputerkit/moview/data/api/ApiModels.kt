@@ -564,6 +564,8 @@ data class ProfileInfoDto(
     val profile_photo_url: String?,
     val backdrop_url: String?,
     val backdrop_enabled: Boolean = false,
+    /** True when backdrop_url is a user-chosen custom image. */
+    val backdrop_is_custom: Boolean = false,
     val bio: String,
     val location: String,
     val social_link: String? = null

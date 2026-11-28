@@ -109,7 +109,15 @@ class ProfileController extends Controller
                 $profilePhotoUrl = "http://10.0.2.2:8000/storage/{$profile->profile_photo}";
             }
 
-            // Build backdrop URL
+            // Build backdrop URL and decide whether it is a custom image.
+            // No separate "custom" column is needed: the stored image is
+            // custom exactly when it differs from favorite #1's default.
+            $favoriteDefaultBackdrop = $this->favoriteDefaultBackdropPath((int) $userId);
+            $backdropIsCustom = $profile
+                && !empty($profile->backdrop_path)
+                && $favoriteDefaultBackdrop !== null
+                && $profile->backdrop_path !== $favoriteDefaultBackdrop;
+
             $backdropUrl = null;
             if ($profile && $profile->backdrop_path) {
                 $backdropUrl = $profile->backdrop_path;
@@ -139,6 +147,11 @@ class ProfileController extends Controller
                         'profile_photo_url' => $profilePhotoUrl,
                         'backdrop_url' => $backdropUrl,
                         'backdrop_enabled' => $profile && $profile->backdrop_enabled ? true : false,
+                        // True when the image above is a user-chosen custom
+                        // backdrop instead of favorite #1's default. The path
+                        // comparison also covers rows saved before the custom
+                        // column existed (or before its backfill ran).
+                        'backdrop_is_custom' => $backdropIsCustom,
                         'bio' => $profile && !empty($profile->bio) ? $profile->bio : '',
                         'location' => $profile && !empty($profile->location) ? $profile->location : '',
                         'social_link' => $profile && !empty($profile->social_link) ? $profile->social_link : ''
@@ -285,6 +298,11 @@ class ProfileController extends Controller
         try {
             $favorites = $request->input('favorites', []);
 
+            // Snapshot the default backdrop of the OLD favorite #1 before the
+            // rows are replaced. syncFavoriteBackdrop uses it to tell a custom
+            // image apart from a previously derived default.
+            $previousDefaultBackdrop = $this->favoriteDefaultBackdropPath((int) $userId);
+
             // Snapshot current favorites before deleting: film_id => favorite_id
             $oldFavorites = DB::table('user_favorite_films')
                 ->where('user_id', $userId)
@@ -378,8 +396,9 @@ class ProfileController extends Controller
                     ->delete();
             }
 
-            // Reorder/removal is done: recompute the backdrop from the new #1.
-            $this->syncFavoriteBackdrop((int) $userId);
+            // Reorder/removal is done: recompute the backdrop from the new #1,
+            // preserving a custom image when the user has one.
+            $this->syncFavoriteBackdrop((int) $userId, $previousDefaultBackdrop);
 
             return response()->json([
                 'success' => true,
@@ -798,37 +817,58 @@ class ProfileController extends Controller
      * Called after favorites are written, so reorders, removals and the empty
      * case all end up with the right backdrop (or none).
      */
-    private function syncFavoriteBackdrop(int $userId): void
+    private function syncFavoriteBackdrop(int $userId, ?string $previousDefaultPath = null): void
     {
         $profile = DB::table('user_profiles')
             ->where('user_id', $userId)
-            ->first(['backdrop_enabled']);
+            ->first(['backdrop_enabled', 'backdrop_path']);
 
         if (!$profile) {
             return;
         }
 
-        $backdropPath = null;
-        if ($profile->backdrop_enabled) {
-            $firstFavorite = DB::table('user_favorite_films')
-                ->where('user_id', $userId)
-                ->orderBy('position')
-                ->first();
+        $currentDefault = $this->favoriteDefaultBackdropPath($userId);
 
-            if ($firstFavorite) {
-                $backdropPath = DB::table('movie_media')
-                    ->where('movie_id', $firstFavorite->film_id)
-                    ->where('media_type', 'backdrop')
-                    ->where('is_default', 1)
-                    ->value('media_path');
+        // A custom image is detected as "the stored image is not the default
+        // that was active before this write". This works without any extra
+        // column and keeps the custom image across favorite reorder/save.
+        $customPath = null;
+        if (!empty($profile->backdrop_path)) {
+            $baseline = $previousDefaultPath ?? $currentDefault;
+            if ($baseline !== null && $profile->backdrop_path !== $baseline) {
+                $customPath = $profile->backdrop_path;
             }
+        }
+
+        $effectivePath = null;
+        if ($profile->backdrop_enabled) {
+            $effectivePath = $customPath ?: $currentDefault;
         }
 
         DB::table('user_profiles')
             ->where('user_id', $userId)
             ->update([
-                'backdrop_path' => $backdropPath,
+                'backdrop_path' => $effectivePath,
                 'updated_at' => now()
             ]);
+    }
+
+    /** Default backdrop media path of the user's current favorite #1. */
+    private function favoriteDefaultBackdropPath(int $userId): ?string
+    {
+        $firstFavorite = DB::table('user_favorite_films')
+            ->where('user_id', $userId)
+            ->orderBy('position')
+            ->first();
+
+        if (!$firstFavorite) {
+            return null;
+        }
+
+        return DB::table('movie_media')
+            ->where('movie_id', $firstFavorite->film_id)
+            ->where('media_type', 'backdrop')
+            ->where('is_default', 1)
+            ->value('media_path');
     }
 }
