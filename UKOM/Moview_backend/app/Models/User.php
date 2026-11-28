@@ -24,6 +24,7 @@ class User extends Authenticatable
         'role',
         'status',
         'cinema_id',
+        'is_official',
     ];
 
     public const ROLE_ADMIN = 'admin';
@@ -59,6 +60,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'joined_at' => 'datetime',
+            'is_official' => 'boolean',
         ];
     }
 

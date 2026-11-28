@@ -69,19 +69,38 @@
                 android:scaleType="centerCrop"
                 android:src="@drawable/ic_default_profile" />
 
-            <TextView
-                android:id="@+id/tv_username"
+            <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
                 android:layout_weight="1"
-                android:background="?attr/selectableItemBackground"
-                android:paddingVertical="2dp"
-                android:textColor="@color/text_secondary"
-                android:textSize="13sp"
-                android:maxLines="1"
-                android:ellipsize="end"
-                tools:text="@username" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tv_username"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="?attr/selectableItemBackground"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:paddingVertical="2dp"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp"
+                    tools:text="@username" />
+
+                <!-- Verified badge for official accounts, right after @username. -->
+                <ImageView
+                    android:id="@+id/iv_owner_badge"
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:layout_marginStart="4dp"
+                    android:contentDescription="Akun official"
+                    android:src="@drawable/ic_verified"
+                    android:visibility="gone"
+                    app:tint="@color/accent_blue"
+                    tools:visibility="visible" />
+            </LinearLayout>
         </LinearLayout>
 
         <TextView
@@ -110,6 +129,18 @@
             android:layout_marginTop="14dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
+
+            <!-- Pin indicator: the list is pinned to the owner's profile. -->
+            <ImageView
+                android:id="@+id/iv_pinned"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_marginEnd="12dp"
+                android:contentDescription="Dipin ke profil"
+                android:src="@drawable/ic_pin"
+                android:visibility="gone"
+                app:tint="@color/accent_gold"
+                tools:visibility="visible" />
 
             <LinearLayout
                 android:id="@+id/btn_like"

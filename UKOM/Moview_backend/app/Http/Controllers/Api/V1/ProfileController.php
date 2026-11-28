@@ -14,13 +14,14 @@ class ProfileController extends Controller
      * @param int $userId
      * @return \Illuminate\Http\JsonResponse
      */
-    public function getProfile($userId)
+    public function getProfile(Request $request, $userId)
     {
         try {
+            $viewerId = (int) $request->get('viewer_id', 0);
             // Get user basic info
             $user = DB::table('users')
                 ->where('id', $userId)
-                ->first(['id', 'username', 'email', 'role', 'joined_at', 'auth_provider']);
+                ->first(['id', 'username', 'email', 'role', 'joined_at', 'auth_provider', 'is_official']);
 
             if (!$user) {
                 return response()->json([
@@ -98,6 +99,10 @@ class ProfileController extends Controller
                 }
             }
 
+            // Pinned lists (max 2, oldest pin first) for the profile section.
+            $pinnedLists = app(\App\Http\Controllers\Api\FilmListApiController::class)
+                ->pinnedListsPayload((int) $userId, $viewerId);
+
             return response()->json([
                 'success' => true,
                 'data' => [
@@ -107,7 +112,8 @@ class ProfileController extends Controller
                         'email' => $user->email,
                         'role' => $user->role,
                         'joined_at' => $user->joined_at,
-                        'auth_provider' => $user->auth_provider ?? 'manual'
+                        'auth_provider' => $user->auth_provider ?? 'manual',
+                        'is_official' => (bool) ($user->is_official ?? false)
                     ],
                     'profile' => [
                         'display_name' => $profile && !empty($profile->display_name) ? $profile->display_name : $user->username,
@@ -119,6 +125,7 @@ class ProfileController extends Controller
                         'social_link' => $profile && !empty($profile->social_link) ? $profile->social_link : ''
                     ],
                     'favorites' => $favoriteMovies,
+                    'pinned_lists' => $pinnedLists,
                     'statistics' => $stats
                 ]
             ]);

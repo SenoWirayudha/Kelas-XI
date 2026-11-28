@@ -24,6 +24,9 @@ class FilmListApiController extends Controller
 {
     private const MAX_BACKDROP_MOVIES = 8;
 
+    /** How many lists one user can pin to their profile. */
+    public const MAX_PINNED_LISTS = 2;
+
     /** Everything the item payload needs, eager-loaded in one go. */
     private const ITEM_MOVIE_RELATIONS = [
         'items.movie.genres',
@@ -74,7 +77,7 @@ class FilmListApiController extends Controller
     }
 
     /**
-     * GET /movies/{movieId}/lists?viewer_id=&scope=all|friends|own|liked&sort=latest|earliest|popular
+     * GET /movies/{movieId}/lists?viewer_id=&scope=all|friends|own|liked|official&sort=latest|earliest|popular
      *
      * Lists that contain the film. Private lists only show up for their owner.
      * Scope picks the source: everyone, followed users, the viewer's own lists,
@@ -85,7 +88,7 @@ class FilmListApiController extends Controller
     {
         $viewerId = (int) $request->get('viewer_id', 0);
         $scope = $request->get('scope', 'all');
-        if (!in_array($scope, ['all', 'friends', 'own', 'liked'], true)) {
+        if (!in_array($scope, ['all', 'friends', 'own', 'liked', 'official'], true)) {
             $scope = 'all';
         }
         $sort = $request->get('sort', 'latest');
@@ -133,6 +136,13 @@ class FilmListApiController extends Controller
                 } else {
                     $query->whereRaw('1 = 0');
                 }
+                break;
+            case 'official':
+                // Public lists owned by accounts flagged as official.
+                $query->where('visibility', FilmList::VISIBILITY_PUBLIC)
+                    ->whereIn('user_id', function ($sub) {
+                        $sub->select('id')->from('users')->where('is_official', true);
+                    });
                 break;
             default:
                 // 'all': every visible list holding the film.
@@ -207,6 +217,95 @@ class FilmListApiController extends Controller
                 'like_count' => FilmListLike::where('film_list_id', (int) $listId)->count(),
             ],
         ]);
+    }
+
+    /** POST /users/{userId}/lists/{listId}/pin - owner only, max 2 per user. */
+    public function pin($userId, $listId)
+    {
+        $user = (int) $userId;
+        $list = FilmList::findOrFail((int) $listId);
+
+        if ((int) $list->user_id !== $user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Hanya pemilik list yang bisa mem-pin list ini.',
+            ], 403);
+        }
+
+        if (!$list->is_pinned) {
+            $pinnedCount = FilmList::where('user_id', $user)
+                ->where('is_pinned', true)
+                ->count();
+
+            if ($pinnedCount >= self::MAX_PINNED_LISTS) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Maksimal 2 list yang bisa dipin. Unpin salah satu dulu.',
+                ], 422);
+            }
+
+            $list->is_pinned = true;
+            $list->pinned_at = now();
+            $list->save();
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'List pinned.',
+            'data' => [
+                'is_pinned' => true,
+                'pinned_count' => FilmList::where('user_id', $user)->where('is_pinned', true)->count(),
+            ],
+        ]);
+    }
+
+    /** DELETE /users/{userId}/lists/{listId}/pin - owner only. */
+    public function unpin($userId, $listId)
+    {
+        $user = (int) $userId;
+        $list = FilmList::findOrFail((int) $listId);
+
+        if ((int) $list->user_id !== $user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Hanya pemilik list yang bisa meng-unpin list ini.',
+            ], 403);
+        }
+
+        $list->is_pinned = false;
+        $list->pinned_at = null;
+        $list->save();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'List unpinned.',
+            'data' => [
+                'is_pinned' => false,
+                'pinned_count' => FilmList::where('user_id', $user)->where('is_pinned', true)->count(),
+            ],
+        ]);
+    }
+
+    /**
+     * Pinned lists of a user, oldest pin first; used by the profile API.
+     * Private lists are only visible to their owner.
+     */
+    public function pinnedListsPayload(int $userId, int $viewerId = 0): array
+    {
+        $lists = FilmList::withCount('items')
+            ->with('user.userProfile')
+            ->where('user_id', $userId)
+            ->where('is_pinned', true)
+            ->when($viewerId !== $userId, fn ($q) => $q->where('visibility', FilmList::VISIBILITY_PUBLIC))
+            ->orderBy('pinned_at')
+            ->orderBy('id')
+            ->get();
+
+        $covers = $this->coverLookup($lists->pluck('id')->all(), $viewerId);
+
+        return $lists
+            ->map(fn (FilmList $list) => $this->formatList($list, $covers))
+            ->all();
     }
 
     /** POST /users/{userId}/lists */
@@ -1002,6 +1101,8 @@ class FilmListApiController extends Controller
                 'id' => $owner?->id,
                 'username' => $owner?->username,
                 'profile_photo' => $ownerPhoto ? url('storage/' . $ownerPhoto) : null,
+                // Official badge on the list row in the app.
+                'is_official' => (bool) ($owner?->is_official ?? false),
             ],
             'title' => $list->title,
             'description' => $list->description,
@@ -1011,6 +1112,8 @@ class FilmListApiController extends Controller
             'backdrop_media_id' => $list->backdrop_media_id,
             'items_count' => $list->items_count ?? ($list->relationLoaded('items') ? $list->items->count() : 0),
             'like_count' => (int) ($list->like_count ?? 0),
+            'is_pinned' => (bool) $list->is_pinned,
+            'pinned_at' => optional($list->pinned_at)->format('Y-m-d H:i:s'),
             'poster_url' => $covers[$list->id]['poster_url'] ?? null,
             'backdrop_url' => $covers[$list->id]['backdrop_url'] ?? null,
             'poster_urls' => $covers[$list->id]['poster_urls'] ?? [],

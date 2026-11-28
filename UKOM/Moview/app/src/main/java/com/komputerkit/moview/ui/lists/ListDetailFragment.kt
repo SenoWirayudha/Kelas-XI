@@ -452,6 +452,8 @@ class ListDetailFragment : Fragment() {
         sheet.tvMovieYear.text = "${list.items.size} Films"
         sheet.tvDeleteLabel.text = "Delete list"
         sheet.btnShareInstagram.visibility = View.GONE
+        // Owner-only action: pin/unpin this list on the profile (max 2).
+        sheet.tvPinLabel.text = if (list.isPinned) "Unpin from profile" else "Pin to profile"
 
         sheet.btnEdit.setOnClickListener {
             dialog.dismiss()
@@ -459,6 +461,11 @@ class ListDetailFragment : Fragment() {
                 R.id.action_listDetail_to_listEditor,
                 Bundle().apply { putInt("listId", list.id) }
             )
+        }
+
+        sheet.btnPin.setOnClickListener {
+            dialog.dismiss()
+            viewModel.setPinned(list.id, !list.isPinned)
         }
 
         sheet.btnDeleteEntry.setOnClickListener {

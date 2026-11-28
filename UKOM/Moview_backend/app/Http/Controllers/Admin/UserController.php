@@ -67,4 +67,17 @@ class UserController extends Controller
         return ReturnUrl::redirect($request, route('admin.users.index'))
             ->with('success', 'User has been banned successfully.');
     }
+
+    /** Toggles the official badge on an account. */
+    public function toggleOfficial(Request $request, $id)
+    {
+        $user = User::findOrFail($id);
+        $user->is_official = !$user->is_official;
+        $user->save();
+
+        return ReturnUrl::redirect($request, route('admin.users.index'))
+            ->with('success', $user->is_official
+                ? 'User is now an official account.'
+                : 'Official status removed from this user.');
+    }
 }

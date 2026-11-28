@@ -12,9 +12,11 @@ import androidx.fragment.app.viewModels
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
 import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
 import com.bumptech.glide.Glide
 import com.komputerkit.moview.R
 import com.komputerkit.moview.databinding.FragmentProfileNewBinding
+import com.komputerkit.moview.ui.lists.MyListsAdapter
 import com.komputerkit.moview.util.SkeletonLoader
 import com.komputerkit.moview.util.postponeEnterUntilLaidOut
 import com.komputerkit.moview.util.runAfterEnterTransition
@@ -35,6 +37,7 @@ class ProfileFragment : Fragment() {
     
     private lateinit var favoriteMovieAdapter: FavoriteMovieAdapter
     private lateinit var recentActivityAdapter: RecentActivityAdapter
+    private lateinit var pinnedListsAdapter: MyListsAdapter
     
     private var isOwnProfile = true
     private var targetUserId = 0
@@ -277,6 +280,22 @@ class ProfileFragment : Fragment() {
             layoutManager = GridLayoutManager(requireContext(), 4)
             isNestedScrollingEnabled = false
         }
+
+        // Pinned Lists: reuse the existing My List row (title + poster strip).
+        pinnedListsAdapter = MyListsAdapter(
+            onClick = { list ->
+                findNavController().navigate(
+                    R.id.action_profile_to_listDetail,
+                    Bundle().apply { putInt("listId", list.id) }
+                )
+            },
+            onLongClick = { }
+        )
+        binding.rvPinnedLists.apply {
+            adapter = pinnedListsAdapter
+            layoutManager = LinearLayoutManager(requireContext())
+            isNestedScrollingEnabled = false
+        }
     }
     
     private fun setupObservers() {
@@ -291,7 +310,18 @@ class ProfileFragment : Fragment() {
             binding.tvToolbarName.text = name  // Set toolbar name
             hideSkeleton()
         }
+
+        viewModel.isOfficial.observe(viewLifecycleOwner) { official ->
+            binding.ivOfficialBadge.visibility =
+                if (official) View.VISIBLE else View.GONE
+        }
         
+        viewModel.pinnedLists.observe(viewLifecycleOwner) { lists ->
+            pinnedListsAdapter.submitList(lists)
+            binding.layoutPinnedLists.visibility =
+                if (lists.isEmpty()) View.GONE else View.VISIBLE
+        }
+
         viewModel.bio.observe(viewLifecycleOwner) { bio ->
             binding.tvBio.text = bio
             // Hide bio section if empty

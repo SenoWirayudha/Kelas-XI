@@ -116,6 +116,7 @@ Route::prefix('admin')->name('admin.')->middleware(['admin.auth', 'role:admin', 
     // Users Management (UI only - dummy data)
     Route::get('/users', [UserController::class, 'index'])->name('users.index');
     Route::post('/users/{id}/ban', [UserController::class, 'ban'])->name('users.ban');
+    Route::post('/users/{id}/official', [UserController::class, 'toggleOfficial'])->name('users.official');
     
     // User Activity
     Route::get('/activity', [ActivityController::class, 'index'])->name('activity.index');

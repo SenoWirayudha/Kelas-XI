@@ -24,7 +24,8 @@ import com.komputerkit.moview.util.showSnackbar
 /**
  * "Lists" screen from Movie Detail: lists containing this film.
  * Tabs: All = everyone (+ own private), Friends = people the viewer follows,
- * You = the viewer's own lists, Liked = other users' lists the viewer liked.
+ * You = the viewer's own lists, Liked = other users' lists the viewer liked,
+ * Official = lists owned by official accounts.
  * Mirrors the review list's tab + sort behaviour.
  */
 class MovieListsFragment : Fragment() {
@@ -108,6 +109,7 @@ class MovieListsFragment : Fragment() {
         TAB_FRIENDS -> FilmListViewModel.SCOPE_FRIENDS
         TAB_OWN -> FilmListViewModel.SCOPE_OWN
         TAB_LIKED -> FilmListViewModel.SCOPE_LIKED
+        TAB_OFFICIAL -> FilmListViewModel.SCOPE_OFFICIAL
         else -> FilmListViewModel.SCOPE_ALL
     }
 
@@ -115,6 +117,7 @@ class MovieListsFragment : Fragment() {
         FilmListViewModel.SCOPE_FRIENDS -> TAB_FRIENDS
         FilmListViewModel.SCOPE_OWN -> TAB_OWN
         FilmListViewModel.SCOPE_LIKED -> TAB_LIKED
+        FilmListViewModel.SCOPE_OFFICIAL -> TAB_OFFICIAL
         else -> TAB_ALL
     }
 
@@ -206,6 +209,7 @@ class MovieListsFragment : Fragment() {
             FilmListViewModel.SCOPE_FRIENDS -> "Belum ada list dari teman yang berisi film ini"
             FilmListViewModel.SCOPE_OWN -> "Kamu belum membuat list yang berisi film ini"
             FilmListViewModel.SCOPE_LIKED -> "Belum ada list yang kamu like"
+            FilmListViewModel.SCOPE_OFFICIAL -> "Belum ada list official yang berisi film ini"
             else -> "Belum ada list yang berisi film ini"
         }
     }
@@ -221,9 +225,10 @@ class MovieListsFragment : Fragment() {
         const val TAB_FRIENDS = 1
         const val TAB_OWN = 2
         const val TAB_LIKED = 3
-        const val TAB_COUNT = 4
+        const val TAB_OFFICIAL = 4
+        const val TAB_COUNT = 5
 
-        val TAB_TITLES = listOf("All", "Friends", "You", "Liked")
+        val TAB_TITLES = listOf("All", "Friends", "You", "Liked", "Official")
 
         const val SORT_LATEST_LABEL = "Latest First"
         const val SORT_EARLIEST_LABEL = "Earliest First"

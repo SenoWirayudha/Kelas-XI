@@ -128,6 +128,8 @@ Route::prefix('v1')->group(function () {
     Route::post('/users/{userId}/lists/{listId}/comments/{commentId}/flag', [\App\Http\Controllers\Api\FilmListApiController::class, 'flagComment'])->where(['userId' => '[0-9]+', 'listId' => '[0-9]+', 'commentId' => '[0-9]+']);
     Route::post('/users/{userId}/lists/{listId}/like', [\App\Http\Controllers\Api\FilmListApiController::class, 'toggleLike'])->where(['userId' => '[0-9]+', 'listId' => '[0-9]+']);
     Route::get('/users/{userId}/lists/{listId}/like', [\App\Http\Controllers\Api\FilmListApiController::class, 'checkLike'])->where(['userId' => '[0-9]+', 'listId' => '[0-9]+']);
+    Route::post('/users/{userId}/lists/{listId}/pin', [\App\Http\Controllers\Api\FilmListApiController::class, 'pin'])->where(['userId' => '[0-9]+', 'listId' => '[0-9]+']);
+    Route::delete('/users/{userId}/lists/{listId}/pin', [\App\Http\Controllers\Api\FilmListApiController::class, 'unpin'])->where(['userId' => '[0-9]+', 'listId' => '[0-9]+']);
     Route::get('/movies/{movieId}/list-artwork', [\App\Http\Controllers\Api\FilmListApiController::class, 'movieArtwork'])->where('movieId', '[0-9]+');
     Route::get('/movies/{movieId}/lists', [\App\Http\Controllers\Api\FilmListApiController::class, 'listsForMovie'])->where('movieId', '[0-9]+');
 

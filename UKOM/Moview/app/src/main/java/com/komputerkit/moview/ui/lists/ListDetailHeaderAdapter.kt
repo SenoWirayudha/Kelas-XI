@@ -92,6 +92,12 @@ class ListDetailHeaderAdapter(
 
             val ownerName = list.ownerUsername ?: if (isOwner) "you" else "user"
             binding.tvUsername.text = "@$ownerName"
+            // Official accounts get the verified badge next to @username.
+            binding.ivOwnerBadge.visibility =
+                if (list.ownerIsOfficial) View.VISIBLE else View.GONE
+
+            // Pinned status is visible in the header, not only in the menu.
+            binding.ivPinned.visibility = if (list.isPinned) View.VISIBLE else View.GONE
             binding.ivAvatar.loadProfilePhoto(
                 list.ownerAvatarUrl ?: if (isOwner) fallbackAvatar else null
             )

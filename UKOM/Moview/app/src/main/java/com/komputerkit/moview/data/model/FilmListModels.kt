@@ -6,6 +6,8 @@ data class FilmList(
     val userId: Int,
     val ownerUsername: String? = null,
     val ownerAvatarUrl: String? = null,
+    /** Official (verified) account: shows the badge next to @username. */
+    val ownerIsOfficial: Boolean = false,
     val title: String,
     val description: String?,
     /** "ranked" (numbered) or "plain" (no numbers). */
@@ -23,6 +25,8 @@ data class FilmList(
     val posterUrls: List<String> = emptyList(),
     /** Set when the query was scoped to one film ("Add to List" marking). */
     val containsMovie: Boolean = false,
+    /** Pinned to the owner's profile (max 2). */
+    val isPinned: Boolean = false,
     val items: List<FilmListItem> = emptyList()
 ) {
     val isRanked: Boolean get() = type == TYPE_RANKED

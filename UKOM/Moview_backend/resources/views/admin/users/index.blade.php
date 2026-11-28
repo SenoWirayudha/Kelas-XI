@@ -157,7 +157,14 @@
                         </div>
                         @endif
                         <div class="ml-4">
-                            <div class="text-sm font-medium text-gray-900">{{ $user->username }}</div>
+                            <div class="flex items-center gap-1 text-sm font-medium text-gray-900">
+                                {{ $user->username }}
+                                @if($user->is_official)
+                                    <span class="text-blue-600" title="Official account">
+                                        <i class="fas fa-circle-check text-xs"></i>
+                                    </span>
+                                @endif
+                            </div>
                             <div class="text-sm text-gray-500">{{ $user->email ?? 'No email' }}</div>
                         </div>
                     </div>
@@ -180,6 +187,15 @@
                 </td>
                 <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                     <div class="flex justify-end space-x-2">
+                        <form action="{{ route('admin.users.official', $user->id) }}" method="POST" style="display: inline;">
+                            @csrf
+                            <input type="hidden" name="return" value="{{ \App\Support\ReturnUrl::current() }}">
+                            <button type="submit"
+                                    class="{{ $user->is_official ? 'text-gray-500 hover:text-gray-700' : 'text-blue-600 hover:text-blue-900' }}"
+                                    title="{{ $user->is_official ? 'Remove official status' : 'Mark as official' }}">
+                                <i class="fas fa-circle-check"></i>
+                            </button>
+                        </form>
                         @if($user->status !== 'banned')
                         <form action="{{ route('admin.users.ban', $user->id) }}" method="POST" style="display: inline;">
                             @csrf

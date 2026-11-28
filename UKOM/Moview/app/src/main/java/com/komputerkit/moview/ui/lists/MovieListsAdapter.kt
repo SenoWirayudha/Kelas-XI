@@ -40,11 +40,15 @@ class MovieListsAdapter(
             binding.layoutOwner.visibility = if (hasOwner) View.VISIBLE else View.GONE
             if (hasOwner) {
                 binding.tvOwner.text = "@$owner"
+                // Official accounts get the verified badge next to @username.
+                binding.ivOwnerBadge.visibility =
+                    if (list.ownerIsOfficial) View.VISIBLE else View.GONE
                 // Same loader + default placeholder as the list detail header.
                 binding.ivOwnerAvatar.loadProfilePhoto(list.ownerAvatarUrl)
                 binding.ivOwnerAvatar.setOnClickListener { onOwnerClick(list) }
                 binding.tvOwner.setOnClickListener { onOwnerClick(list) }
             } else {
+                binding.ivOwnerBadge.visibility = View.GONE
                 binding.ivOwnerAvatar.setOnClickListener(null)
                 binding.tvOwner.setOnClickListener(null)
             }

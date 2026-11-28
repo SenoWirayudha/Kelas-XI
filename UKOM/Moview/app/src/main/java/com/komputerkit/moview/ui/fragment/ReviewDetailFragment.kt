@@ -470,6 +470,8 @@ class ReviewDetailFragment : Fragment() {
             ?.takeIf { it > 0 }?.toString().orEmpty()
         // Logs are titled by type; reviews keep the "Delete review" wording.
         sheet.tvDeleteLabel.text = if (isReview) "Delete review" else "Delete entry"
+        // Pin is a list-only action; this sheet is shared with review entries.
+        sheet.btnPin.visibility = View.GONE
 
         sheet.btnEdit.setOnClickListener {
             dialog.dismiss()

@@ -78,6 +78,34 @@
                 android:textSize="14sp" />
         </LinearLayout>
 
+        <!-- Pin / Unpin (owner only) -->
+        <LinearLayout
+            android:id="@+id/btn_pin"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackground"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingVertical="14dp">
+
+            <ImageView
+                android:id="@+id/iv_pin"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:src="@drawable/ic_pin"
+                app:tint="@color/text_secondary" />
+
+            <TextView
+                android:id="@+id/tv_pin_label"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="14dp"
+                android:layout_weight="1"
+                android:text="Pin to profile"
+                android:textColor="@color/text_primary"
+                android:textSize="14sp" />
+        </LinearLayout>
+
         <!-- Share to Instagram -->
         <LinearLayout
             android:id="@+id/btn_share_instagram"

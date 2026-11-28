@@ -150,10 +150,10 @@ class MovieRepository {
         }
     }
     
-    suspend fun getUserProfile(userId: Int): UserProfileResponse? = withContext(Dispatchers.IO) {
+    suspend fun getUserProfile(userId: Int, viewerId: Int? = null): UserProfileResponse? = withContext(Dispatchers.IO) {
         try {
             android.util.Log.d("MovieRepository", "=== Calling API getUserProfile for userId: $userId ===")
-            val response = apiService.getUserProfile(userId)
+            val response = apiService.getUserProfile(userId, viewerId)
             android.util.Log.d("MovieRepository", "API Response - success: ${response.success}")
             android.util.Log.d("MovieRepository", "API Response - data: ${response.data}")
             

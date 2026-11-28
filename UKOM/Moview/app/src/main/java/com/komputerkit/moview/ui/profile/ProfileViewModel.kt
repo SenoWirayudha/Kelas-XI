@@ -7,8 +7,11 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
+import com.komputerkit.moview.data.api.FilmListDto
+import com.komputerkit.moview.data.model.FilmList
 import com.komputerkit.moview.data.model.Movie
 import com.komputerkit.moview.data.repository.MovieRepository
+import com.komputerkit.moview.util.ServerConfig
 import com.komputerkit.moview.util.applyCustomMedia
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -33,6 +36,10 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
     
     private val _userName = MutableLiveData<String>()
     val userName: LiveData<String> = _userName
+
+    /** Official (verified) account badge for the profile header. */
+    private val _isOfficial = MutableLiveData(false)
+    val isOfficial: LiveData<Boolean> = _isOfficial
     
     private val _bio = MutableLiveData<String>()
     val bio: LiveData<String> = _bio
@@ -45,6 +52,10 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
     
     private val _stats = MutableLiveData<UserStats>()
     val stats: LiveData<UserStats> = _stats
+
+    /** Pinned lists shown below the rating distribution (max 2). */
+    private val _pinnedLists = MutableLiveData<List<FilmList>>(emptyList())
+    val pinnedLists: LiveData<List<FilmList>> = _pinnedLists
     
     private val _profilePhotoUrl = MutableLiveData<String?>()
     val profilePhotoUrl: LiveData<String?> = _profilePhotoUrl
@@ -73,6 +84,8 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
             Log.w("ProfileViewModel", "No userId found, trying fallback")
             val username = prefs.getString("username", "User") ?: "User"
             _userName.postValue(username)
+            _isOfficial.postValue(false)
+            _pinnedLists.postValue(emptyList())
             return
         }
 
@@ -84,7 +97,10 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
         loadJob = viewModelScope.launch {
             try {
                 Log.d("ProfileViewModel", "Calling API getUserProfile...")
-                val profileData = repository.getUserProfile(targetUserId)
+                val profileData = repository.getUserProfile(
+                    targetUserId,
+                    prefs.getInt("userId", 0).takeIf { it > 0 }
+                )
                 
                 Log.d("ProfileViewModel", "Profile data received: $profileData")
                 Log.d("ProfileViewModel", "Is null? ${profileData == null}")
@@ -105,6 +121,8 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                     Log.d("ProfileViewModel", "Favorites count: ${profileData.favorites.size}")
                     
                     _userName.postValue(displayName)
+                    _isOfficial.postValue(profileData.user.is_official)
+                    _pinnedLists.postValue(profileData.pinned_lists.map { it.toPinnedList() })
                     _bio.postValue(profileData.profile.bio ?: "")
                     _location.postValue(profileData.profile.location ?: "")
                     _socialLink.postValue(profileData.profile.social_link ?: "")
@@ -176,6 +194,8 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                     Log.e("ProfileViewModel", "!!! Profile data is NULL from API !!!")
                     val fallbackUsername = prefs.getString("username", "User") ?: "User"
                     _userName.postValue(fallbackUsername)
+                    _isOfficial.postValue(false)
+                    _pinnedLists.postValue(emptyList())
                     _favoriteMovies.postValue(emptyList())
                     _recentActivity.postValue(emptyList())
                 }
@@ -188,6 +208,8 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                 e.printStackTrace()
                 val fallbackUsername = prefs.getString("username", "User") ?: "User"
                 _userName.postValue(fallbackUsername)
+                _isOfficial.postValue(false)
+                _pinnedLists.postValue(emptyList())
                 _favoriteMovies.postValue(emptyList())
                 _recentActivity.postValue(emptyList())
             } finally {
@@ -274,4 +296,26 @@ sealed class FollowActionResult {
     data class Success(val isFollowing: Boolean) : FollowActionResult()
     data class Error(val message: String) : FollowActionResult()
 }
+
+/** Profile pinned-list payload -> the shared FilmList row model. */
+private fun FilmListDto.toPinnedList() = FilmList(
+    id = id,
+    userId = user_id,
+    ownerUsername = user?.username,
+    ownerAvatarUrl = user?.profile_photo?.let { ServerConfig.fixUrl(it) },
+    ownerIsOfficial = user?.is_official == true,
+    title = title.orEmpty(),
+    description = description,
+    type = type ?: FilmList.TYPE_PLAIN,
+    visibility = visibility ?: FilmList.VISIBILITY_PUBLIC,
+    useBackdrop = use_backdrop,
+    backdropMediaId = backdrop_media_id,
+    itemsCount = items_count,
+    posterUrl = poster_url?.let { ServerConfig.fixUrl(it) },
+    backdropUrl = backdrop_url?.let { ServerConfig.fixUrl(it) },
+    posterUrls = poster_urls.orEmpty()
+        .mapNotNull { url -> url.takeIf { it.isNotBlank() }?.let { ServerConfig.fixUrl(it) } },
+    containsMovie = contains_movie,
+    isPinned = is_pinned
+)
 

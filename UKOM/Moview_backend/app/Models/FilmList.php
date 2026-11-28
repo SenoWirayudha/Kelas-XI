@@ -20,12 +20,16 @@ class FilmList extends Model
         'visibility',
         'use_backdrop',
         'backdrop_media_id',
+        'is_pinned',
+        'pinned_at',
     ];
 
     protected $casts = [
         'user_id' => 'integer',
         'use_backdrop' => 'boolean',
         'backdrop_media_id' => 'integer',
+        'is_pinned' => 'boolean',
+        'pinned_at' => 'datetime',
     ];
 
     public function items()

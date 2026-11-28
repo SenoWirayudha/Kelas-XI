@@ -542,7 +542,9 @@ data class UserProfileResponse(
     val user: UserBasicInfoDto,
     val profile: ProfileInfoDto,
     val favorites: List<FavoriteMovieDto>,
-    val statistics: UserStatisticsDto
+    val statistics: UserStatisticsDto,
+    /** Pinned lists on the profile, oldest pin first (max 2). */
+    val pinned_lists: List<FilmListDto> = emptyList()
 )
 
 data class UserBasicInfoDto(
@@ -552,7 +554,9 @@ data class UserBasicInfoDto(
     val role: String,
     val joined_at: String,
     /** "google" for Google Sign-In accounts, otherwise "manual". */
-    val auth_provider: String? = null
+    val auth_provider: String? = null,
+    /** Official (verified) account: shows the badge next to the name. */
+    val is_official: Boolean = false
 )
 
 data class ProfileInfoDto(
@@ -1074,7 +1078,15 @@ data class FilmListDto(
     val updated_at: String? = null,
     /** Present when the request was scoped to a movie_id. */
     val contains_movie: Boolean = false,
+    val is_pinned: Boolean = false,
+    val pinned_at: String? = null,
     val items: List<FilmListItemDto>? = null
+)
+
+/** Response of the list pin / unpin endpoints. */
+data class ListPinDto(
+    val is_pinned: Boolean = false,
+    val pinned_count: Int = 0
 )
 
 /** Response of the list like toggle / check endpoints. */
@@ -1171,7 +1183,9 @@ data class FilmListCommentDto(
 data class FilmListCommentUserDto(
     val id: Int = 0,
     val username: String? = null,
-    val profile_photo: String? = null
+    val profile_photo: String? = null,
+    /** Owner is an official account (verified badge). */
+    val is_official: Boolean = false
 )
 
 data class AddListCommentRequest(

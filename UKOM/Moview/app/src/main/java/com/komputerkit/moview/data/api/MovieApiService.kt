@@ -156,7 +156,9 @@ interface MovieApiService {
     
     @GET("users/{userId}/profile")
     suspend fun getUserProfile(
-        @Path("userId") userId: Int
+        @Path("userId") userId: Int,
+        /** Current viewer, so the owner's private pinned lists can be shown. */
+        @Query("viewer_id") viewerId: Int? = null
     ): ApiResponse<UserProfileResponse>
     
     @PUT("users/{userId}/profile")
@@ -715,6 +717,20 @@ interface MovieApiService {
         @Path("userId") userId: Int,
         @Path("listId") listId: Int
     ): ApiResponse<ListLikeDto>
+
+    /** Pin a list to the profile (max 2 per user). */
+    @POST("users/{userId}/lists/{listId}/pin")
+    suspend fun pinList(
+        @Path("userId") userId: Int,
+        @Path("listId") listId: Int
+    ): ApiResponse<ListPinDto>
+
+    /** Remove a list from the profile's pinned lists. */
+    @DELETE("users/{userId}/lists/{listId}/pin")
+    suspend fun unpinList(
+        @Path("userId") userId: Int,
+        @Path("listId") listId: Int
+    ): ApiResponse<ListPinDto>
 
     /** Public lists that contain a film; [scope] = all | friends | own | liked. */
     @GET("movies/{movieId}/lists")

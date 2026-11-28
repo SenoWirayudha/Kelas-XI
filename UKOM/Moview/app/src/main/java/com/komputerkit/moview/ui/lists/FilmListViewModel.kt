@@ -427,6 +427,29 @@ class FilmListViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /** Pin/unpin a list (owner only). The 2-list cap message arrives via [error]. */
+    fun setPinned(listId: Int, pinned: Boolean) {
+        val userId = currentUserId
+        if (userId <= 0 || listId <= 0) return
+        viewModelScope.launch {
+            try {
+                val response = if (pinned) {
+                    api.pinList(userId, listId)
+                } else {
+                    api.unpinList(userId, listId)
+                }
+                if (response.success) {
+                    // Reload so the header pin indicator and menu label follow.
+                    loadDetail(listId)
+                } else {
+                    _error.postValue(response.message ?: "Gagal mengubah status pin.")
+                }
+            } catch (e: Exception) {
+                _error.postValue(messageOf(e))
+            }
+        }
+    }
+
     fun addFilms(listId: Int, movieIds: List<Int>) {
         if (movieIds.isEmpty()) return
         _isSaving.value = true
@@ -688,6 +711,7 @@ class FilmListViewModel(application: Application) : AndroidViewModel(application
         userId = user_id,
         ownerUsername = user?.username,
         ownerAvatarUrl = user?.profile_photo?.let { ServerConfig.fixUrl(it) },
+        ownerIsOfficial = user?.is_official == true,
         title = title.orEmpty(),
         description = description,
         type = type ?: FilmList.TYPE_PLAIN,
@@ -699,6 +723,7 @@ class FilmListViewModel(application: Application) : AndroidViewModel(application
         backdropUrl = backdrop_url?.let { ServerConfig.fixUrl(it) },
         posterUrls = poster_urls.orEmpty().mapNotNull { url -> url.takeIf { it.isNotBlank() }?.let { ServerConfig.fixUrl(it) } },
         containsMovie = contains_movie,
+        isPinned = is_pinned,
         items = items.orEmpty().map { it.toModel() }
     )
 
@@ -732,6 +757,7 @@ class FilmListViewModel(application: Application) : AndroidViewModel(application
         const val SCOPE_FRIENDS = "friends"
         const val SCOPE_OWN = "own"
         const val SCOPE_LIKED = "liked"
+        const val SCOPE_OFFICIAL = "official"
 
         /** Values match the `sort` query parameter. */
         const val SORT_LATEST = "latest"
