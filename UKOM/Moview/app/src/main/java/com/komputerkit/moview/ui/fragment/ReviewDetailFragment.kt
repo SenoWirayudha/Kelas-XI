@@ -6,8 +6,6 @@ import android.text.method.LinkMovementMethod
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.PopupMenu
-import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
@@ -18,11 +16,11 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.komputerkit.moview.R
 import com.komputerkit.moview.util.showSnackbar
 import com.komputerkit.moview.util.SnackbarType
-import com.komputerkit.moview.util.applyInterButtons
 import com.komputerkit.moview.data.model.Comment
 import com.komputerkit.moview.databinding.BottomSheetEntryActionsBinding
 import com.komputerkit.moview.databinding.FragmentReviewDetailBinding
 import com.komputerkit.moview.ui.adapter.LikedReviewAdapter
+import com.komputerkit.moview.ui.common.AppBottomSheet
 import com.komputerkit.moview.ui.common.CommentsBottomSheet
 import com.komputerkit.moview.ui.viewmodel.ReviewDetailViewModel
 import com.komputerkit.moview.util.loadBackdrop
@@ -500,33 +498,29 @@ class ReviewDetailFragment : Fragment() {
     }
     
     private fun showReportMenu(view: View) {
-        val popup = PopupMenu(requireContext(), view)
-        popup.menuInflater.inflate(R.menu.menu_review_report, popup.menu)
-        
-        popup.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                R.id.action_report -> {
-                    showReportConfirmation()
-                    true
-                }
-                else -> false
-            }
-        }
-        popup.show()
+        AppBottomSheet.actions(
+            context = requireContext(),
+            title = null,
+            actions = listOf(
+                AppBottomSheet.Action(
+                    label = "Report Review",
+                    iconRes = R.drawable.ic_close
+                ) { showReportConfirmation() }
+            )
+        )
     }
     
     private fun showReportConfirmation() {
-        androidx.appcompat.app.AlertDialog.Builder(requireContext())
-            .setTitle("Report Review")
-            .setMessage("Are you sure you want to report this review? It will be flagged for admin review.")
-            .setPositiveButton("Report") { _, _ ->
-                viewModel.review.value?.let { review ->
-                    viewModel.flagReview(review.reviewId)
-                }
+        AppBottomSheet.confirm(
+            context = requireContext(),
+            title = "Report Review",
+            message = "Are you sure you want to report this review? It will be flagged for admin review.",
+            confirmText = "Report"
+        ) {
+            viewModel.review.value?.let { review ->
+                viewModel.flagReview(review.reviewId)
             }
-            .setNegativeButton("Cancel", null)
-            .show()
-            .applyInterButtons()
+        }
     }
     
     private fun navigateToEditReview() {
@@ -551,15 +545,15 @@ class ReviewDetailFragment : Fragment() {
         val title = if (isReview) "Delete Review" else "Delete Log Entry"
         val message = if (isReview) "Are you sure you want to delete this review?" else "Are you sure you want to delete this log entry?"
         
-        AlertDialog.Builder(requireContext())
-            .setTitle(title)
-            .setMessage(message)
-            .setPositiveButton("Delete") { _, _ ->
-                deleteReview()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-            .applyInterButtons()
+        AppBottomSheet.confirm(
+            context = requireContext(),
+            title = title,
+            message = message,
+            confirmText = "Delete",
+            destructive = true
+        ) {
+            deleteReview()
+        }
     }
     
     private fun deleteReview() {

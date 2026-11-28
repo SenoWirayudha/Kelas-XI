@@ -3,13 +3,13 @@ package com.komputerkit.moview.ui.adapter
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.PopupMenu
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.komputerkit.moview.R
 import com.komputerkit.moview.data.model.Comment
 import com.komputerkit.moview.databinding.ItemCommentBinding
+import com.komputerkit.moview.ui.common.AppBottomSheet
 import com.komputerkit.moview.util.loadProfilePhoto
 
 class CommentAdapter(
@@ -101,7 +101,7 @@ class CommentAdapter(
                 if (comment.status != "deleted") {
                     ivMenu.visibility = View.VISIBLE
                     ivMenu.setOnClickListener { view ->
-                        showPopupMenu(view, comment)
+                        showCommentActions(view, comment)
                     }
                 } else {
                     ivMenu.visibility = View.GONE
@@ -110,31 +110,25 @@ class CommentAdapter(
             }
         }
         
-        private fun showPopupMenu(view: View, comment: Comment) {
-            val popup = PopupMenu(view.context, view)
-            // Show different menu based on comment ownership
-            if (comment.userId == currentUserId) {
-                // Own comment - show delete option
-                popup.menuInflater.inflate(R.menu.menu_comment, popup.menu)
+        private fun showCommentActions(view: View, comment: Comment) {
+            // Same action-sheet style as the rest of the app (was a PopupMenu).
+            val actions = if (comment.userId == currentUserId) {
+                listOf(
+                    AppBottomSheet.Action(
+                        label = "Delete comment",
+                        iconRes = R.drawable.ic_close,
+                        destructive = true
+                    ) { onDeleteClick(comment) }
+                )
             } else {
-                // Other user's comment - show report option
-                popup.menuInflater.inflate(R.menu.menu_comment_flag, popup.menu)
+                listOf(
+                    AppBottomSheet.Action(
+                        label = "Report comment",
+                        iconRes = R.drawable.ic_close
+                    ) { onFlagClick(comment) }
+                )
             }
-            
-            popup.setOnMenuItemClickListener { menuItem ->
-                when (menuItem.itemId) {
-                    R.id.action_delete -> {
-                        onDeleteClick(comment)
-                        true
-                    }
-                    R.id.action_report -> {
-                        onFlagClick(comment)
-                        true
-                    }
-                    else -> false
-                }
-            }
-            popup.show()
+            AppBottomSheet.actions(view.context, null, actions)
         }
     }
 

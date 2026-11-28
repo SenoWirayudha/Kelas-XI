@@ -25,6 +25,7 @@ import com.komputerkit.moview.data.model.EventDetail
 import com.komputerkit.moview.data.model.EventSession
 import com.komputerkit.moview.ui.cinema.model.ShowDate
 import com.komputerkit.moview.ui.cinema.adapter.DateTabAdapter
+import com.komputerkit.moview.ui.common.AppBottomSheet
 import com.komputerkit.moview.data.repository.MovieRepository
 import com.komputerkit.moview.databinding.FragmentEventDetailBinding
 import kotlinx.coroutines.launch
@@ -235,15 +236,14 @@ class EventDetailFragment : Fragment() {
      * cancelling keeps the session selected.
      */
     private fun showAgeWarning(onConfirm: () -> Unit) {
-        androidx.appcompat.app.AlertDialog.Builder(requireContext())
-            .setTitle("Film 21+")
-            .setMessage(
-                "Akan ada pengecekan KTP sebelum masuk teater. Pastikan kamu berusia " +
-                    "minimal 21 tahun dan membawa KTP/identitas asli."
-            )
-            .setNegativeButton("Batal", null)
-            .setPositiveButton("Saya Mengerti") { _, _ -> onConfirm() }
-            .show()
+        AppBottomSheet.confirm(
+            context = requireContext(),
+            title = "Film 21+",
+            message = "Akan ada pengecekan KTP sebelum masuk teater. Pastikan kamu berusia " +
+                "minimal 21 tahun dan membawa KTP/identitas asli.",
+            confirmText = "Saya Mengerti",
+            cancelText = "Batal"
+        ) { onConfirm() }
     }
 
     /** Reuses the existing seat-selection flow with this session's schedule id. */

@@ -32,7 +32,7 @@ import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInClient
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.komputerkit.moview.ui.common.AppBottomSheet
 import com.komputerkit.moview.util.loadProfilePhoto
 import com.komputerkit.moview.R
 import com.komputerkit.moview.data.repository.AuthRepository
@@ -40,7 +40,6 @@ import com.komputerkit.moview.databinding.FragmentEditProfileBinding
 import com.komputerkit.moview.util.showSnackbar
 import com.komputerkit.moview.util.SnackbarType
 import com.komputerkit.moview.util.SocialLink
-import com.komputerkit.moview.util.applyInterButtons
 import com.komputerkit.moview.util.ErrorMessage
 import com.komputerkit.moview.util.TmdbImageUrl
 import com.yalantis.ucrop.UCrop
@@ -58,6 +57,9 @@ class EditProfileFragment : Fragment() {
     private var hasFavorites = false
     private var isBackdropEnabled = false
     private var currentBackdropUrl: String? = null
+    /** URL currently in ivBackdrop, so state emissions (e.g. typing a bio)
+     *  don't restart the crossfade for an unchanged backdrop. */
+    private var renderedBackdropUrl: String? = null
     private var skipPhotoReload = false // Flag to prevent reload after upload
     private var isSavingProfile = false
     
@@ -336,8 +338,15 @@ class EditProfileFragment : Fragment() {
                 isBackdropEnabled = state.backdropEnabled
                 binding.switchBackdrop.isChecked = state.backdropEnabled
                 
-                // Update backdrop URL from state
-                currentBackdropUrl = state.backdropUrl
+                // Backdrop is DERIVED from the draft favorite order: it is always
+                // the backdrop of the movie currently in the first filled slot.
+                // It must never come from state.backdropUrl, which is the saved
+                // #1 captured when the screen opened and goes stale the moment
+                // the user reorders the slots.
+                currentBackdropUrl = state.favoriteSlots
+                    .firstOrNull { it.movie != null }
+                    ?.movie?.backdropUrl
+                    ?.takeIf { it.isNotBlank() }
                 
                 // Update favorites
                 favoriteSlotAdapter.submitList(state.favoriteSlots)
@@ -426,13 +435,11 @@ class EditProfileFragment : Fragment() {
                 
                 // Skip photo reload if we just uploaded a new photo
                 if (skipPhotoReload) return@collect
-                
-                // Load profile photo from SharedPreferences or API
-                val prefs = requireContext().getSharedPreferences("MoviewPrefs", Context.MODE_PRIVATE)
-                val profilePhotoUrl = prefs.getString("profilePhotoUrl", null)
-                
-                // Use same loading strategy as poster/backdrop for reliability
-                binding.ivProfile.loadProfilePhoto(profilePhotoUrl)
+
+                // Always use the photo of the account currently loaded by the
+                // ViewModel (API), never a leftover local/pref value from a
+                // previous login. Null/blank shows the default avatar.
+                binding.ivProfile.loadProfilePhoto(state.profilePhotoUrl)
             }
         }
     }
@@ -555,12 +562,25 @@ class EditProfileFragment : Fragment() {
         if (isBackdropEnabled && !currentBackdropUrl.isNullOrEmpty()) {
             // Toggle ON: Show backdrop (clear/sharp)
             binding.ivBackdrop.visibility = View.VISIBLE
-            Glide.with(requireContext())
-                .load(com.komputerkit.moview.util.ServerConfig.fixUrl(currentBackdropUrl!!))
-                .into(binding.ivBackdrop)
+            // Only (re)load when the derived URL actually changed — every state
+            // emission runs this, so an unconditional load would crossfade the
+            // same image again while the user types in the bio field.
+            if (renderedBackdropUrl != currentBackdropUrl) {
+                renderedBackdropUrl = currentBackdropUrl
+                Glide.with(requireContext())
+                    .load(com.komputerkit.moview.util.ServerConfig.fixUrl(currentBackdropUrl!!))
+                    .transition(
+                        com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions
+                            .withCrossFade(200)
+                    )
+                    .into(binding.ivBackdrop)
+            }
         } else {
-            // Toggle OFF: Hide backdrop completely
+            // Toggle OFF / no favorites: Hide backdrop completely
             binding.ivBackdrop.visibility = View.GONE
+            if (currentBackdropUrl.isNullOrEmpty()) {
+                renderedBackdropUrl = null
+            }
         }
     }
 
@@ -573,8 +593,14 @@ class EditProfileFragment : Fragment() {
             saveChanges()
         }
         
-        // Photo picker - click on profile image or camera icon
+        // Photo picker - click on profile image, avatar card or camera badge
         binding.ivProfile.setOnClickListener {
+            showPhotoOptionsDialog()
+        }
+        binding.cardAvatar.setOnClickListener {
+            showPhotoOptionsDialog()
+        }
+        binding.btnChangePhoto.setOnClickListener {
             showPhotoOptionsDialog()
         }
         
@@ -585,19 +611,20 @@ class EditProfileFragment : Fragment() {
     }
     
     private fun showPhotoOptionsDialog() {
-        val options = arrayOf("Select from gallery", "Set to default")
-        
-        android.app.AlertDialog.Builder(requireContext())
-            .setTitle("Profile Photo")
-            .setItems(options) { _, which ->
-                when (which) {
-                    0 -> pickImageLauncher.launch("image/*")
-                    1 -> setDefaultProfilePhoto()
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-            .applyInterButtons()
+        AppBottomSheet.actions(
+            context = requireContext(),
+            title = "Profile Photo",
+            actions = listOf(
+                AppBottomSheet.Action(
+                    label = "Select from gallery",
+                    iconRes = R.drawable.ic_edit
+                ) { pickImageLauncher.launch("image/*") },
+                AppBottomSheet.Action(
+                    label = "Set to default",
+                    iconRes = R.drawable.ic_default_profile
+                ) { setDefaultProfilePhoto() }
+            )
+        )
     }
     
     private fun setDefaultProfilePhoto() {
@@ -685,6 +712,13 @@ class EditProfileFragment : Fragment() {
             return
         }
         
+        // The adapter is the authoritative post-drag order. clearView already
+        // commits it on drop; committing again here covers a Save tapped in the
+        // same frame as the drop so a stale order can never be sent.
+        if (::favoriteSlotAdapter.isInitialized) {
+            viewModel.setFavoriteOrder(favoriteSlotAdapter.currentItems())
+        }
+
         // Update ViewModel
         viewModel.updateUsername(username)
         viewModel.updateBio(bio)
@@ -1215,13 +1249,14 @@ class EditProfileFragment : Fragment() {
 
     private fun confirmDeleteAccount() {
         if (deleteOtpBusy) return
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle("Hapus akun?")
-            .setMessage("Tindakan ini permanen. Semua data profil, favorit, dan riwayatmu akan dihapus dan tidak bisa dikembalikan.")
-            .setPositiveButton("Hapus Akun") { _, _ -> startDeleteAccount() }
-            .setNegativeButton("Batal", null)
-            .show()
-            .applyInterButtons()
+        AppBottomSheet.confirm(
+            context = requireContext(),
+            title = "Hapus akun?",
+            message = "Tindakan ini permanen. Semua data profil, favorit, dan riwayatmu akan dihapus dan tidak bisa dikembalikan.",
+            confirmText = "Hapus Akun",
+            cancelText = "Batal",
+            destructive = true
+        ) { startDeleteAccount() }
     }
 
     private fun startDeleteAccount() {
@@ -1319,25 +1354,21 @@ class EditProfileFragment : Fragment() {
         } catch (e: Exception) {
             "-"
         }
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle("Tentang Moview")
-            .setMessage("Moview\nVersi $version")
-            .setNeutralButton("Kebijakan Privasi", null)
-            .setNegativeButton("Tutup", null)
-            .show()
-            .also { dialog ->
-                // No privacy-policy URL exists anywhere in the project — keep
-                // the button visible but inert instead of inventing a link.
-                dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).isEnabled = false
-                dialog.applyInterButtons()
-            }
+        AppBottomSheet.confirm(
+            context = requireContext(),
+            title = "Tentang Moview",
+            message = "Moview\nVersi $version",
+            confirmText = "Tutup",
+            cancelText = null
+        ) { }
     }
 
     private fun performLogout() {
         // Only proceed if fragment is still attached
         if (!isAdded) return
         
-        // Clear login state
+        // Clear login state and every cached account value, so the next
+        // login can never inherit the previous user's avatar or profile data.
         val sharedPrefs = requireContext().getSharedPreferences("MoviewPrefs", Context.MODE_PRIVATE)
         sharedPrefs.edit().apply {
             putBoolean("isLoggedIn", false)
@@ -1345,8 +1376,16 @@ class EditProfileFragment : Fragment() {
             remove("username")
             remove("authToken")
             remove("userId")
+            remove("profilePhotoUrl")
+            remove("tempProfilePhotoUri")
             apply()
         }
+        // Drop Glide's memory + disk cache as well: the previous account's
+        // photos must not be shown from cache after switching accounts.
+        Glide.get(requireContext()).clearMemory()
+        Thread {
+            runCatching { Glide.get(requireContext()).clearDiskCache() }
+        }.start()
         // Clear any in-flight OTP verification state.
         com.komputerkit.moview.ui.auth.OtpStateStore.clear(requireContext())
         ChangePasswordOtpStore.clear(requireContext())

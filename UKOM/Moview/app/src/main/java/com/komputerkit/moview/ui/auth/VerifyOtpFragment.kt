@@ -9,6 +9,7 @@ import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import com.komputerkit.moview.ui.common.AppBottomSheet
 import com.komputerkit.moview.util.showSnackbar
 import com.komputerkit.moview.util.SnackbarType
 import androidx.activity.OnBackPressedCallback
@@ -21,7 +22,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavOptions
 import androidx.navigation.fragment.findNavController
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.komputerkit.moview.R
 import com.komputerkit.moview.databinding.FragmentVerifyOtpBinding
 import com.komputerkit.moview.data.repository.AuthRepository
@@ -377,12 +377,14 @@ class VerifyOtpFragment : Fragment() {
         } else {
             "Proses verifikasi akan dihentikan. Kamu bisa memulai ulang dari Pengaturan profil kapan saja."
         }
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle("Batalkan verifikasi?")
-            .setMessage(message)
-            .setPositiveButton("Ya, batalkan") { _, _ -> cancelVerification() }
-            .setNegativeButton("Lanjutkan verifikasi", null)
-            .show()
+        AppBottomSheet.confirm(
+            context = requireContext(),
+            title = "Batalkan verifikasi?",
+            message = message,
+            confirmText = "Ya, batalkan",
+            cancelText = "Lanjutkan verifikasi",
+            destructive = true
+        ) { cancelVerification() }
     }
 
     /** Leaves the OTP screen after a confirmed cancel. */

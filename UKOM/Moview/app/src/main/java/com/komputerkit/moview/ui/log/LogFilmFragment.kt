@@ -18,7 +18,6 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.LinearLayout
 import androidx.core.view.doOnLayout
-import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -27,6 +26,7 @@ import androidx.fragment.app.viewModels
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
 import com.komputerkit.moview.R
+import com.komputerkit.moview.ui.common.AppBottomSheet
 import com.komputerkit.moview.util.showSnackbar
 import com.komputerkit.moview.util.SnackbarType
 import com.komputerkit.moview.util.applyInterButtons
@@ -614,30 +614,31 @@ class LogFilmFragment : Fragment() {
             etTitle.setText(editText.text.substring(start, end))
         }
         
-        AlertDialog.Builder(requireContext())
-            .setTitle("Add Link")
-            .setView(dialogView)
-            .setPositiveButton("Insert") { _, _ ->
-                val url = etUrl.text.toString().trim()
-                var title = etTitle.text.toString().trim()
-                
-                if (url.isEmpty()) {
-                    showSnackbar("Please enter URL", SnackbarType.ERROR)
-                    return@setPositiveButton
-                }
-                
+        AppBottomSheet.custom(
+            context = requireContext(),
+            title = "Add Link",
+            content = dialogView,
+            primaryText = "Insert"
+        ) {
+            val url = etUrl.text.toString().trim()
+            var title = etTitle.text.toString().trim()
+
+            if (url.isEmpty()) {
+                showSnackbar("Please enter URL", SnackbarType.ERROR)
+                false
+            } else {
                 val fullUrl = if (!url.startsWith("http://") && !url.startsWith("https://")) {
                     "https://$url"
                 } else {
                     url
                 }
-                
+
                 if (title.isEmpty()) {
                     title = fullUrl
                 }
-                
+
                 val spannable = editText.text as? SpannableStringBuilder ?: SpannableStringBuilder(editText.text)
-                
+
                 if (start != end) {
                     spannable.replace(start, end, title)
                     spannable.setSpan(
@@ -659,10 +660,9 @@ class LogFilmFragment : Fragment() {
                     editText.setText(spannable)
                     editText.setSelection(start + title.length)
                 }
+                true
             }
-            .setNegativeButton("Cancel", null)
-            .show()
-            .applyInterButtons()
+        }
     }
     
     private fun spannableToHtml(spannable: CharSequence): String {

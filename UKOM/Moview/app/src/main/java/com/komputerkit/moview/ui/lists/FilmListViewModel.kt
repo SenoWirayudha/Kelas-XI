@@ -428,7 +428,7 @@ class FilmListViewModel(application: Application) : AndroidViewModel(application
     }
 
     /** Pin/unpin a list (owner only). The 2-list cap message arrives via [error]. */
-    fun setPinned(listId: Int, pinned: Boolean) {
+    fun setPinned(listId: Int, pinned: Boolean, onSuccess: (() -> Unit)? = null) {
         val userId = currentUserId
         if (userId <= 0 || listId <= 0) return
         viewModelScope.launch {
@@ -439,8 +439,12 @@ class FilmListViewModel(application: Application) : AndroidViewModel(application
                     api.unpinList(userId, listId)
                 }
                 if (response.success) {
-                    // Reload so the header pin indicator and menu label follow.
-                    loadDetail(listId)
+                    if (onSuccess != null) {
+                        onSuccess()
+                    } else {
+                        // Reload so the header pin indicator and menu label follow.
+                        loadDetail(listId)
+                    }
                 } else {
                     _error.postValue(response.message ?: "Gagal mengubah status pin.")
                 }

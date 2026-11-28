@@ -169,41 +169,60 @@
                     android:layout_gravity="center_horizontal"
                     android:layout_marginTop="@dimen/edit_photo_container_top"
                     android:orientation="vertical"
-                    android:gravity="center_horizontal">
+                    android:gravity="center_horizontal"
+                    android:clipChildren="false"
+                    android:clipToPadding="false">
 
-                    <androidx.cardview.widget.CardView
-                        android:layout_width="@dimen/edit_avatar_size"
-                        android:layout_height="@dimen/edit_avatar_size"
-                        app:cardCornerRadius="@dimen/edit_avatar_radius"
-                        app:cardElevation="8dp">
+                    <!-- Avatar + camera badge: the badge sits in an overlay
+                         OUTSIDE the circular photo card so the round clip does
+                         not cut it. -->
+                    <FrameLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:clipChildren="false"
+                        android:clipToPadding="false">
 
-                        <ImageView
-                            android:id="@+id/iv_profile"
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:scaleType="centerCrop"
-                            android:contentDescription="Profile"
-                            tools:src="@android:color/holo_orange_light" />
-
-                        <!-- Camera Icon -->
                         <androidx.cardview.widget.CardView
+                            android:id="@+id/card_avatar"
+                            android:layout_width="@dimen/edit_avatar_size"
+                            android:layout_height="@dimen/edit_avatar_size"
+                            app:cardCornerRadius="@dimen/edit_avatar_radius"
+                            app:cardElevation="8dp">
+
+                            <ImageView
+                                android:id="@+id/iv_profile"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:scaleType="centerCrop"
+                                android:contentDescription="Profile"
+                                tools:src="@android:color/holo_orange_light" />
+                        </androidx.cardview.widget.CardView>
+
+                        <!-- Camera badge: overlay ABOVE the photo, centred on the
+                             circle edge (bottom-right, 45°). Higher elevation than
+                             the avatar card so no part is hidden by the circle. -->
+                        <FrameLayout
+                            android:id="@+id/btn_change_photo"
                             android:layout_width="@dimen/edit_camera_badge_size"
                             android:layout_height="@dimen/edit_camera_badge_size"
                             android:layout_gravity="bottom|end"
-                            android:layout_margin="4dp"
-                            app:cardBackgroundColor="@color/accent_blue"
-                            app:cardCornerRadius="14dp"
-                            app:cardElevation="4dp">
+                            android:layout_marginEnd="-1dp"
+                            android:layout_marginBottom="-1dp"
+                            android:background="@drawable/bg_camera_badge"
+                            android:clickable="true"
+                            android:elevation="12dp"
+                            android:focusable="true"
+                            android:outlineProvider="background">
 
                             <ImageView
                                 android:layout_width="@dimen/edit_camera_icon_size"
                                 android:layout_height="@dimen/edit_camera_icon_size"
                                 android:layout_gravity="center"
-                                android:src="@drawable/ic_camera"
                                 android:contentDescription="Change Photo"
+                                android:src="@drawable/ic_camera"
                                 app:tint="@color/white" />
-                        </androidx.cardview.widget.CardView>
-                    </androidx.cardview.widget.CardView>
+                        </FrameLayout>
+                    </FrameLayout>
 
                     <!-- Set to default text -->
                     <TextView

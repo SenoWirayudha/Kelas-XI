@@ -221,8 +221,20 @@ class EditProfileViewModel(application: Application) : AndroidViewModel(applicat
         
         return try {
             val state = _uiState.value
-            
-            // Update profile (username, bio, location, social_link, backdrop_enabled)
+
+            // 1. Favorites FIRST. The backend derives the profile backdrop from
+            //    favorite #1 whenever favorites are written, so the new order
+            //    must land before the profile request re-derives it.
+            val favoriteIds = state.favoriteSlots.map { it.movie?.id }
+            val favoritesSaved = repository.updateUserFavorites(
+                userId,
+                UpdateFavoritesRequest(favorites = favoriteIds)
+            )
+            if (!favoritesSaved) return false
+
+            // 2. Profile fields (username, bio, location, social_link,
+            //    backdrop_enabled). The backend recomputes backdrop_path from
+            //    favorite #1 again at the end of this request.
             val profileRequest = UpdateProfileRequest(
                 username = state.username,
                 bio = state.bio,
@@ -231,7 +243,7 @@ class EditProfileViewModel(application: Application) : AndroidViewModel(applicat
                 social_link = state.socialLink
             )
             val profileResponse = repository.updateUserProfile(userId, profileRequest)
-            
+
             // Update profile photo URL from response if available
             if (profileResponse?.success == true) {
                 profileResponse.data?.profile_photo_url?.let { photoUrl ->
@@ -240,20 +252,23 @@ class EditProfileViewModel(application: Application) : AndroidViewModel(applicat
                     android.util.Log.d("EditProfileVM", "Updated profile photo URL from save: $photoUrl")
                 }
             }
-            
-            // Update favorites
-            val favoriteIds = state.favoriteSlots.map { it.movie?.id }
-            val favoritesRequest = UpdateFavoritesRequest(favorites = favoriteIds)
-            repository.updateUserFavorites(userId, favoritesRequest)
-            
-            // If backdrop is enabled and there's a backdrop URL in state, save it
-            if (state.backdropEnabled && !state.backdropUrl.isNullOrEmpty()) {
-                repository.updateUserBackdrop(userId, state.backdropUrl)
-            }
-            
+
+            // Do NOT send the backdrop URL from here. It is the value captured
+            // when the screen loaded (old favorite #1) and used to overwrite the
+            // backdrop the backend had just derived from the reordered list.
+
+            // Keep the local preview in sync with the new position #1.
+            val firstFavoriteBackdrop = state.favoriteSlots
+                .firstOrNull { it.movie != null }
+                ?.movie?.backdropUrl
+                ?.takeIf { it.isNotBlank() }
+            _uiState.value = _uiState.value.copy(
+                backdropUrl = if (state.backdropEnabled) firstFavoriteBackdrop else null
+            )
+
             // Update SharedPreferences username
             prefs.edit().putString("username", state.username).apply()
-            
+
             profileResponse?.success == true
         } catch (e: Exception) {
             e.printStackTrace()

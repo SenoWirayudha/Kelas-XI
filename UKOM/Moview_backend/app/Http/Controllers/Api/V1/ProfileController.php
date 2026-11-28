@@ -66,11 +66,30 @@ class ProfileController extends Controller
                         }
                     }
 
+                    // Default backdrop of this favorite. The Edit Profile header
+                    // derives its backdrop from the draft favorite #1, so it needs
+                    // each slot's backdrop even before any reorder/pick happens.
+                    $backdrop = DB::table('movie_media')
+                        ->where('movie_id', $movie->id)
+                        ->where('media_type', 'backdrop')
+                        ->where('is_default', 1)
+                        ->first(['media_path']);
+
+                    $backdropUrl = null;
+                    if ($backdrop && $backdrop->media_path) {
+                        if (!str_starts_with($backdrop->media_path, 'http')) {
+                            $backdropUrl = "http://10.0.2.2:8000/storage/{$backdrop->media_path}";
+                        } else {
+                            $backdropUrl = $backdrop->media_path;
+                        }
+                    }
+
                     $favoriteMovies[] = [
                         'id' => $movie->id,
                         'title' => $movie->title,
                         'year' => $movie->release_year,
                         'poster_path' => $posterUrl,
+                        'backdrop_path' => $backdropUrl,
                         'position' => $fav->position,
                         'favorite_id' => DB::table('user_favorite_films')
                             ->where('user_id', $userId)
@@ -282,17 +301,25 @@ class ProfileController extends Controller
                 ->where('user_id', $userId)
                 ->delete();
 
-            // Insert new favorites
-            foreach ($favorites as $index => $filmId) {
-                if ($filmId && $index < 4) {
-                    DB::table('user_favorite_films')->insert([
-                        'user_id'    => $userId,
-                        'film_id'    => $filmId,
-                        'position'   => $index + 1,
-                        'created_at' => now(),
-                        'updated_at' => now()
-                    ]);
+            // Insert new favorites with contiguous positions 1..n. Empty slots
+            // are skipped without leaving a gap, so "favorite #1" is always the
+            // lowest stored position and drives the profile backdrop.
+            $position = 0;
+            foreach ($favorites as $filmId) {
+                if (!$filmId || !is_numeric($filmId)) {
+                    continue;
                 }
+                if ($position >= 4) {
+                    break;
+                }
+                $position++;
+                DB::table('user_favorite_films')->insert([
+                    'user_id'    => $userId,
+                    'film_id'    => $filmId,
+                    'position'   => $position,
+                    'created_at' => now(),
+                    'updated_at' => now()
+                ]);
             }
 
             // Snapshot new favorites: film_id => new_favorite_id
@@ -350,6 +377,9 @@ class ProfileController extends Controller
                     ->whereNull('favorite_id')
                     ->delete();
             }
+
+            // Reorder/removal is done: recompute the backdrop from the new #1.
+            $this->syncFavoriteBackdrop((int) $userId);
 
             return response()->json([
                 'success' => true,
@@ -443,39 +473,10 @@ class ProfileController extends Controller
                 ]);
             }
 
-            // If backdrop enabled, get first favorite film's backdrop
-            if ($backdropEnabled) {
-                $firstFavorite = DB::table('user_favorite_films')
-                    ->where('user_id', $userId)
-                    ->orderBy('position')
-                    ->first();
-
-                if ($firstFavorite) {
-                    // Get backdrop from movie_media
-                    $backdrop = DB::table('movie_media')
-                        ->where('movie_id', $firstFavorite->film_id)
-                        ->where('media_type', 'backdrop')
-                        ->where('is_default', 1)
-                        ->first(['media_path']);
-
-                    if ($backdrop) {
-                        DB::table('user_profiles')
-                            ->where('user_id', $userId)
-                            ->update([
-                                'backdrop_path' => $backdrop->media_path,
-                                'updated_at' => now()
-                            ]);
-                    }
-                }
-            } else {
-                // Clear backdrop if disabled
-                DB::table('user_profiles')
-                    ->where('user_id', $userId)
-                    ->update([
-                        'backdrop_path' => null,
-                        'updated_at' => now()
-                    ]);
-            }
+            // Favorites are saved separately (possibly by a previous request in
+            // the same save flow), so always derive the backdrop from the
+            // favorite that currently sits at position 1.
+            $this->syncFavoriteBackdrop((int) $userId);
 
             // Get the updated profile photo URL
             $updatedProfile = DB::table('user_profiles')
@@ -790,5 +791,44 @@ class ProfileController extends Controller
                 'message' => 'Failed to update backdrop: ' . $e->getMessage()
             ], 500);
         }
+    }
+
+    /**
+     * Keeps user_profiles.backdrop_path in sync with the current favorite #1.
+     * Called after favorites are written, so reorders, removals and the empty
+     * case all end up with the right backdrop (or none).
+     */
+    private function syncFavoriteBackdrop(int $userId): void
+    {
+        $profile = DB::table('user_profiles')
+            ->where('user_id', $userId)
+            ->first(['backdrop_enabled']);
+
+        if (!$profile) {
+            return;
+        }
+
+        $backdropPath = null;
+        if ($profile->backdrop_enabled) {
+            $firstFavorite = DB::table('user_favorite_films')
+                ->where('user_id', $userId)
+                ->orderBy('position')
+                ->first();
+
+            if ($firstFavorite) {
+                $backdropPath = DB::table('movie_media')
+                    ->where('movie_id', $firstFavorite->film_id)
+                    ->where('media_type', 'backdrop')
+                    ->where('is_default', 1)
+                    ->value('media_path');
+            }
+        }
+
+        DB::table('user_profiles')
+            ->where('user_id', $userId)
+            ->update([
+                'backdrop_path' => $backdropPath,
+                'updated_at' => now()
+            ]);
     }
 }

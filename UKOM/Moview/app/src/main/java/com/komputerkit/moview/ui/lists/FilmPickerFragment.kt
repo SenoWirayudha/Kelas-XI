@@ -18,6 +18,7 @@ import com.komputerkit.moview.data.model.FilmListItem
 import com.komputerkit.moview.data.repository.MovieRepository
 import com.komputerkit.moview.databinding.FragmentFilmPickerBinding
 import com.komputerkit.moview.databinding.ItemPickRowBinding
+import com.komputerkit.moview.ui.common.AppBottomSheet
 import com.komputerkit.moview.util.SnackbarType
 import com.komputerkit.moview.util.loadThumbnail
 import com.komputerkit.moview.util.postponeEnterUntilLaidOut
@@ -219,19 +220,21 @@ class FilmPickerFragment : Fragment() {
     }
 
     private fun confirmRemove(item: FilmListItem) {
-        android.app.AlertDialog.Builder(requireContext())
-            .setTitle("Hapus film?")
-            .setMessage("\"${item.title}\" akan dihapus dari list.")
-            .setNegativeButton("Batal", null)
-            .setPositiveButton("Hapus") { _, _ ->
-                picks.removeAll { it.movieId == item.movieId }
-                renumber()
-                adapter.submit(picks)
-                renderEmpty()
-                publishResult()
-                if (listId > 0) viewModel.removeFilm(listId, item.movieId)
-            }
-            .show()
+        AppBottomSheet.confirm(
+            context = requireContext(),
+            title = "Hapus film?",
+            message = "\"${item.title}\" akan dihapus dari list.",
+            confirmText = "Hapus",
+            cancelText = "Batal",
+            destructive = true
+        ) {
+            picks.removeAll { it.movieId == item.movieId }
+            renumber()
+            adapter.submit(picks)
+            renderEmpty()
+            publishResult()
+            if (listId > 0) viewModel.removeFilm(listId, item.movieId)
+        }
     }
 
     private fun syncFromAdapter() {

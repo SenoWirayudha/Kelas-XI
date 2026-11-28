@@ -9,7 +9,6 @@ import android.text.style.URLSpan
 import android.view.View
 import android.widget.EditText
 import android.widget.FrameLayout
-import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.LiveData
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -21,7 +20,6 @@ import com.komputerkit.moview.databinding.BottomSheetCommentsBinding
 import com.komputerkit.moview.databinding.DialogAddCommentBinding
 import com.komputerkit.moview.ui.adapter.CommentAdapter
 import com.komputerkit.moview.util.SnackbarType
-import com.komputerkit.moview.util.applyInterButtons
 import com.komputerkit.moview.util.showSnackbar
 
 /**
@@ -250,28 +248,27 @@ class CommentsBottomSheet(
     }
 
     private fun showDeleteCommentDialog(comment: Comment) {
-        AlertDialog.Builder(fragment.requireContext())
-            .setTitle("Delete Comment")
-            .setMessage("Are you sure you want to delete this comment?")
-            .setPositiveButton("Delete") { _, _ ->
-                source.deleteComment(comment.id)
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-            .applyInterButtons()
+        AppBottomSheet.confirm(
+            context = fragment.requireContext(),
+            title = "Delete Comment",
+            message = "Are you sure you want to delete this comment?",
+            confirmText = "Delete",
+            destructive = true
+        ) {
+            source.deleteComment(comment.id)
+        }
     }
 
     private fun showFlagCommentDialog(comment: Comment) {
-        AlertDialog.Builder(fragment.requireContext())
-            .setTitle("Report Comment")
-            .setMessage("Report this comment as inappropriate?")
-            .setPositiveButton("Report") { _, _ ->
-                source.flagComment(comment.id)
-                fragment.showSnackbar("Comment reported", SnackbarType.SUCCESS)
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-            .applyInterButtons()
+        AppBottomSheet.confirm(
+            context = fragment.requireContext(),
+            title = "Report Comment",
+            message = "Report this comment as inappropriate?",
+            confirmText = "Report"
+        ) {
+            source.flagComment(comment.id)
+            fragment.showSnackbar("Comment reported", SnackbarType.SUCCESS)
+        }
     }
 
     private fun spannableToHtml(spannable: CharSequence): String {
@@ -361,18 +358,19 @@ class CommentsBottomSheet(
             etLinkText.setText(editText.text.substring(start, end))
         }
 
-        AlertDialog.Builder(fragment.requireContext())
-            .setTitle("Insert Link")
-            .setView(dialogView)
-            .setPositiveButton("Insert") { _, _ ->
-                val url = etLinkUrl.text.toString().trim()
-                var linkText = etLinkText.text.toString().trim()
+        AppBottomSheet.custom(
+            context = fragment.requireContext(),
+            title = "Insert Link",
+            content = dialogView,
+            primaryText = "Insert"
+        ) {
+            val url = etLinkUrl.text.toString().trim()
+            var linkText = etLinkText.text.toString().trim()
 
-                if (url.isEmpty()) {
-                    fragment.showSnackbar("Please enter URL", SnackbarType.ERROR)
-                    return@setPositiveButton
-                }
-
+            if (url.isEmpty()) {
+                fragment.showSnackbar("Please enter URL", SnackbarType.ERROR)
+                false
+            } else {
                 val fullUrl = if (!url.startsWith("http://") && !url.startsWith("https://")) {
                     "https://$url"
                 } else {
@@ -409,9 +407,8 @@ class CommentsBottomSheet(
                     editText.setText(spannable)
                     editText.setSelection(currentStart + linkText.length)
                 }
+                true
             }
-            .setNegativeButton("Cancel", null)
-            .show()
-            .applyInterButtons()
+        }
     }
 }

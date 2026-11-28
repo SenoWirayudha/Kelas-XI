@@ -11,15 +11,13 @@ import androidx.navigation.fragment.navArgs
 import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.DefaultItemAnimator
 import androidx.recyclerview.widget.GridLayoutManager
-import com.google.android.material.bottomsheet.BottomSheetBehavior
-import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.komputerkit.moview.R
 import com.komputerkit.moview.data.model.Comment
 import com.komputerkit.moview.data.model.FilmList
 import com.komputerkit.moview.data.model.FilmListItem
 import com.komputerkit.moview.data.model.Movie
-import com.komputerkit.moview.databinding.BottomSheetEntryActionsBinding
 import com.komputerkit.moview.databinding.FragmentListDetailBinding
+import com.komputerkit.moview.ui.common.AppBottomSheet
 import com.komputerkit.moview.ui.common.CommentsBottomSheet
 import com.komputerkit.moview.ui.common.DurationFilter
 import com.komputerkit.moview.ui.common.FilterSheetDialog
@@ -432,7 +430,7 @@ class ListDetailFragment : Fragment() {
         )
     }
 
-    /** Reuses the review screen's entry-actions sheet for the list itself. */
+    /** Reuses the shared list-actions sheet (Edit / Pin / Delete). */
     private fun showListMenu() {
         val list = currentList ?: return
         if (!isOwner) {
@@ -440,52 +438,32 @@ class ListDetailFragment : Fragment() {
             return
         }
 
-        val dialog = BottomSheetDialog(requireContext(), R.style.BottomSheetDialogTheme)
-        val sheet = BottomSheetEntryActionsBinding.inflate(layoutInflater)
-        dialog.setContentView(sheet.root)
-        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        dialog.window?.setDimAmount(0.4f)
-        dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
-        dialog.behavior.skipCollapsed = true
-
-        sheet.tvMovieTitle.text = list.title
-        sheet.tvMovieYear.text = "${list.items.size} Films"
-        sheet.tvDeleteLabel.text = "Delete list"
-        sheet.btnShareInstagram.visibility = View.GONE
-        // Owner-only action: pin/unpin this list on the profile (max 2).
-        sheet.tvPinLabel.text = if (list.isPinned) "Unpin from profile" else "Pin to profile"
-
-        sheet.btnEdit.setOnClickListener {
-            dialog.dismiss()
-            findNavController().navigate(
-                R.id.action_listDetail_to_listEditor,
-                Bundle().apply { putInt("listId", list.id) }
-            )
-        }
-
-        sheet.btnPin.setOnClickListener {
-            dialog.dismiss()
-            viewModel.setPinned(list.id, !list.isPinned)
-        }
-
-        sheet.btnDeleteEntry.setOnClickListener {
-            dialog.dismiss()
-            confirmDelete(list)
-        }
-
-        dialog.show()
+        ListActionsSheet.show(
+            fragment = this,
+            list = list,
+            onEdit = {
+                findNavController().navigate(
+                    R.id.action_listDetail_to_listEditor,
+                    Bundle().apply { putInt("listId", list.id) }
+                )
+            },
+            onTogglePin = { viewModel.setPinned(list.id, !list.isPinned) },
+            onDelete = { confirmDelete(list) }
+        )
     }
 
     private fun confirmDelete(list: FilmList) {
-        android.app.AlertDialog.Builder(requireContext())
-            .setTitle("Hapus list?")
-            .setMessage("\"${list.title}\" akan dihapus permanen.")
-            .setNegativeButton("Batal", null)
-            .setPositiveButton("Hapus") { _, _ ->
-                viewModel.deleteList(list.id)
-                findNavController().navigateUp()
-            }
-            .show()
+        AppBottomSheet.confirm(
+            context = requireContext(),
+            title = "Hapus list?",
+            message = "\"${list.title}\" akan dihapus permanen.",
+            confirmText = "Hapus",
+            cancelText = "Batal",
+            destructive = true
+        ) {
+            viewModel.deleteList(list.id)
+            findNavController().navigateUp()
+        }
     }
 
     /** Wires the shared comments sheet (same component the review screen uses). */

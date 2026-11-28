@@ -11,6 +11,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.komputerkit.moview.R
 import com.komputerkit.moview.data.model.FilmList
 import com.komputerkit.moview.databinding.FragmentMyListsBinding
+import com.komputerkit.moview.ui.common.AppBottomSheet
 import com.komputerkit.moview.util.SnackbarType
 import com.komputerkit.moview.util.showSnackbar
 
@@ -42,7 +43,7 @@ class MyListsFragment : Fragment() {
                     Bundle().apply { putInt("listId", list.id) }
                 )
             },
-            onLongClick = { list -> confirmDelete(list) }
+            onLongClick = { list -> showListActions(list) }
         )
 
         binding.rvLists.apply {
@@ -82,13 +83,32 @@ class MyListsFragment : Fragment() {
         }
     }
 
-    private fun confirmDelete(list: FilmList) {
-        android.app.AlertDialog.Builder(requireContext())
-            .setTitle("Hapus list?")
-            .setMessage("\"${list.title}\" akan dihapus permanen.")
-            .setNegativeButton("Batal", null)
-            .setPositiveButton("Hapus") { _, _ -> viewModel.deleteList(list.id) }
-            .show()
+    /** Long press: same Edit / Pin / Delete sheet as the Your List page. */
+    private fun showListActions(list: FilmList) {
+        ListActionsSheet.show(
+            fragment = this,
+            list = list,
+            onEdit = {
+                findNavController().navigate(
+                    R.id.action_myLists_to_listEditor,
+                    Bundle().apply { putInt("listId", list.id) }
+                )
+            },
+            onTogglePin = {
+                viewModel.setPinned(list.id, !list.isPinned) { viewModel.loadMyLists() }
+            },
+            onDelete = { confirmDeleteFinal(list) }
+        )
+    }
+
+    private fun confirmDeleteFinal(list: FilmList) {
+        AppBottomSheet.confirm(
+            context = requireContext(),
+            title = "Hapus list?",
+            message = "\"${list.title}\" akan dihapus permanen.",
+            confirmText = "Hapus",
+            destructive = true
+        ) { viewModel.deleteList(list.id) }
     }
 
     override fun onDestroyView() {
