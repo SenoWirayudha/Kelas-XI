@@ -45,9 +45,9 @@ class ReviewsAdapter(
         )
         
         init {
-            // Constant per holder: configured once, not on every bind.
+            // Flat review row: always show all 5 stars (half-star aware), tight spacing.
             binding.starRating.apply {
-                displayMode = true
+                displayMode = false
                 starSizeDp = 12f
                 starGapDp = 0f
                 setColors(
@@ -59,7 +59,6 @@ class ReviewsAdapter(
 
         fun bind(review: ReviewItem, userHasWatched: Boolean) {
             binding.tvUsername.text = review.username
-            binding.tvTimestamp.text = review.timestamp
 
             // Display star rating - supports half-star
             binding.starRating.rating = review.rating

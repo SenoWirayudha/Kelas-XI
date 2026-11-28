@@ -6,6 +6,7 @@ import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -20,6 +21,13 @@ data class FilterSheetResult(
     val productionHouse: String? = null,
     val releaseYearChoice: String? = null,
     val ratingChoice: String? = null,
+    /** Star rating filter mode for callers that pass ratingModeOptions. */
+    val ratingMode: String? = null,
+    /** Exact star value for [RATING_MODE_RATED] (0.5 - 5.0). */
+    val ratingExact: Float? = null,
+    /** Inclusive bounds for [RATING_MODE_RANGE] (0.5 - 5.0). */
+    val ratingRangeMin: Float? = null,
+    val ratingRangeMax: Float? = null,
     val year: Int? = null,
     val dateChoice: String? = null,
     val sortChoice: String? = null,
@@ -36,6 +44,13 @@ data class FilterSheetOptions(
     val years: List<String> = emptyList(),
     val dateOptions: List<String> = emptyList(),
     val sortOptions: List<String> = emptyList(),
+    /** Callers that filter by something other than film rating pass their own list. */
+    val ratingOptions: List<String> = FilterSheetDialog.RATING_OPTIONS,
+    /**
+     * When set, the Rating category shows these modes plus star pickers
+     * (Any / Rated / Rated in range) instead of the plain option list.
+     */
+    val ratingModeOptions: List<String>? = null,
     val durationOptions: List<String> = FilterSheetDialog.DURATION_OPTIONS
 )
 
@@ -80,6 +95,16 @@ class FilterSheetDialog(
             "Lowest Rated: Average",
             "Lowest Rated: Your"
         )
+
+        /** Review rating filters: no filter, one exact value, or an inclusive range. */
+        const val RATING_MODE_ANY = "Any"
+        const val RATING_MODE_RATED = "Rated"
+        const val RATING_MODE_RANGE = "Rated in range"
+        val RATING_MODE_OPTIONS = listOf(
+            RATING_MODE_ANY,
+            RATING_MODE_RATED,
+            RATING_MODE_RANGE
+        )
     }
 
     private val binding by lazy { DialogFilterSheetBinding.inflate(LayoutInflater.from(context)) }
@@ -87,6 +112,12 @@ class FilterSheetDialog(
     private var selection = initial
     private var fullList: List<String> = emptyList()
     private var filteredList: List<String> = emptyList()
+
+    /** True while the rating panel is being set from code (skip mode callbacks). */
+    private var syncingRatingUi = false
+
+    private val ratingModesEnabled: Boolean
+        get() = !options.ratingModeOptions.isNullOrEmpty()
 
     private val androidDialog = android.app.Dialog(
         context,
@@ -104,9 +135,11 @@ class FilterSheetDialog(
         setupCategoryChips()
         setupSearch()
         setupList()
+        setupRatingPanel()
         setupActions()
 
         selectCategory(initialCategory)
+        syncRatingPanelFromSelection()
 
         androidDialog.show()
     }
@@ -171,6 +204,12 @@ class FilterSheetDialog(
         filteredList = fullList
         (binding.rvOptions.adapter as? FilterOptionAdapter)?.notifyDataSetChanged()
         binding.rvOptions.scrollToPosition(0)
+
+        // The rating category can use the star-mode panel instead of a plain list.
+        val ratingPanel = category == Category.RATING && ratingModesEnabled
+        binding.layoutRatingPanel.isVisible = ratingPanel
+        binding.searchLayout.isVisible = !ratingPanel
+        binding.rvOptions.isVisible = !ratingPanel
     }
 
     private fun optionsFor(category: Category): List<String> = when (category) {
@@ -179,7 +218,7 @@ class FilterSheetDialog(
         Category.LANGUAGE -> options.languages
         Category.COUNTRY -> options.countries
         Category.RELEASE_YEAR -> RELEASE_YEAR_OPTIONS
-        Category.RATING -> RATING_OPTIONS
+        Category.RATING -> options.ratingOptions
         Category.YEAR -> options.years
         Category.DATE -> options.dateOptions
         Category.PRODUCTION_HOUSE -> options.productionHouses
@@ -226,12 +265,139 @@ class FilterSheetDialog(
         binding.btnClose.setOnClickListener { androidDialog.dismiss() }
         binding.btnClear.setOnClickListener {
             selection = FilterSheetResult()
+            syncRatingPanelFromSelection()
             (binding.rvOptions.adapter as? FilterOptionAdapter)?.notifyDataSetChanged()
         }
         binding.btnApply.setOnClickListener {
+            if (!isRatingSelectionValid()) return@setOnClickListener
             onApply(selection)
             androidDialog.dismiss()
         }
+    }
+
+    /**
+     * Wires the rating mode chips and the reused [StarRatingView] star pickers.
+     * Only runs for callers that pass [FilterSheetOptions.ratingModeOptions];
+     * every other screen keeps the plain rating option list.
+     */
+    private fun setupRatingPanel() {
+        if (!ratingModesEnabled) return
+
+        val inter = androidx.core.content.res.ResourcesCompat
+            .getFont(context, R.font.font_family_inter)
+        listOf(binding.chipRatingAny, binding.chipRatingRated, binding.chipRatingRange)
+            .forEach { it.typeface = inter }
+
+        binding.chipGroupRatingMode.setOnCheckedStateChangeListener { _, checkedIds ->
+            if (syncingRatingUi) return@setOnCheckedStateChangeListener
+            selection = selection.copy(
+                ratingMode = when (checkedIds.firstOrNull()) {
+                    R.id.chip_rating_rated -> RATING_MODE_RATED
+                    R.id.chip_rating_range -> RATING_MODE_RANGE
+                    else -> RATING_MODE_ANY
+                }
+            )
+            updateRatingPanelVisibility()
+            updateApplyState()
+        }
+
+        val activeColor = ContextCompat.getColor(context, R.color.star_green)
+        val emptyColor = ContextCompat.getColor(context, R.color.text_secondary)
+        listOf(binding.starRatingExact, binding.starRatingMin, binding.starRatingMax)
+            .forEach { stars ->
+                // 1.5x the previous 30dp so the picker is easy to read, still fits small screens.
+                stars.starSizeDp = 45f
+                stars.starGapDp = 2f
+                stars.setColors(activeColor, emptyColor)
+            }
+
+        binding.starRatingExact.setEditable(true) { newRating ->
+            selection = selection.copy(ratingExact = newRating.takeIf { it > 0f })
+            updateRatingPanelValues()
+            updateApplyState()
+        }
+
+        binding.starRatingMin.setEditable(true) { newRating ->
+            val min = newRating.takeIf { it > 0f }
+            val currentMax = selection.ratingRangeMax
+            // Never keep an inverted range: lift the maximum to the new minimum.
+            val max = if (min != null && currentMax != null && min > currentMax) min else currentMax
+            selection = selection.copy(ratingRangeMin = min, ratingRangeMax = max)
+            syncRangeStars()
+            updateRatingPanelValues()
+            updateApplyState()
+        }
+
+        binding.starRatingMax.setEditable(true) { newRating ->
+            val max = newRating.takeIf { it > 0f }
+            val currentMin = selection.ratingRangeMin
+            // Never keep an inverted range: drop the minimum to the new maximum.
+            val min = if (max != null && currentMin != null && max < currentMin) max else currentMin
+            selection = selection.copy(ratingRangeMin = min, ratingRangeMax = max)
+            syncRangeStars()
+            updateRatingPanelValues()
+            updateApplyState()
+        }
+
+        updateRatingPanelVisibility()
+        updateApplyState()
+    }
+
+    /** Pushes the current selection into the mode chips and star indicators. */
+    private fun syncRatingPanelFromSelection() {
+        if (!ratingModesEnabled) return
+
+        syncingRatingUi = true
+        when (selection.ratingMode) {
+            RATING_MODE_RATED -> binding.chipRatingRated.isChecked = true
+            RATING_MODE_RANGE -> binding.chipRatingRange.isChecked = true
+            else -> binding.chipRatingAny.isChecked = true
+        }
+        syncingRatingUi = false
+
+        binding.starRatingExact.rating = selection.ratingExact ?: 0f
+        syncRangeStars()
+        updateRatingPanelVisibility()
+        updateApplyState()
+    }
+
+    private fun syncRangeStars() {
+        binding.starRatingMin.rating = selection.ratingRangeMin ?: 0f
+        binding.starRatingMax.rating = selection.ratingRangeMax ?: 0f
+    }
+
+    /** Shows only the star rows the active mode needs. */
+    private fun updateRatingPanelVisibility() {
+        if (!ratingModesEnabled) return
+        val mode = selection.ratingMode
+        binding.layoutRatingExact.isVisible = mode == RATING_MODE_RATED
+        binding.layoutRatingRange.isVisible = mode == RATING_MODE_RANGE
+        updateRatingPanelValues()
+    }
+
+    private fun updateRatingPanelValues() {
+        binding.tvRatingExactValue.text = formatStars(selection.ratingExact)
+        binding.tvRatingMinValue.text = formatStars(selection.ratingRangeMin)
+        binding.tvRatingMaxValue.text = formatStars(selection.ratingRangeMax)
+    }
+
+    /** Same one-decimal format the app uses for ratings everywhere else. */
+    private fun formatStars(value: Float?): String =
+        if (value == null || value <= 0f) "" else String.format(java.util.Locale.US, "%.1f", value)
+
+    /** Rated / Rated in range need their star values before Apply can run. */
+    private fun isRatingSelectionValid(): Boolean {
+        if (!ratingModesEnabled) return true
+        return when (selection.ratingMode) {
+            RATING_MODE_RATED -> selection.ratingExact != null
+            RATING_MODE_RANGE ->
+                selection.ratingRangeMin != null && selection.ratingRangeMax != null
+            else -> true
+        }
+    }
+
+    private fun updateApplyState() {
+        binding.btnApply.isEnabled = isRatingSelectionValid()
     }
 
     private fun setValueFor(category: Category, value: String?) {

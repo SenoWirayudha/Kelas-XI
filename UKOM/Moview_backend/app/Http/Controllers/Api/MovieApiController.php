@@ -815,14 +815,108 @@ class MovieApiController extends Controller
     public function reviews($id, Request $request)
     {
         $perPage = $request->get('per_page', 20);
+        // Optional review list options; when absent the previous order is kept.
+        $sort = $request->get('sort');
+        // Rating filters (review star values support half stars):
+        //   rating            -> exact value
+        //   rating_min/_max   -> inclusive range
+        $rating = $request->get('rating');
+        $ratingMin = $request->get('rating_min');
+        $ratingMax = $request->get('rating_max');
+        // Review source tab: all (Popular) | friends | own (You) | liked.
+        $filter = $request->get('filter', 'all');
+        $viewerUserId = $request->get('viewer_user_id');
+        $viewerUserId = ($viewerUserId !== null && $viewerUserId !== '')
+            ? (int) $viewerUserId
+            : null;
 
-        $reviews = DB::table('reviews')
+        $query = DB::table('reviews')
             ->join('users', 'reviews.user_id', '=', 'users.id')
             ->leftJoin('user_profiles', 'users.id', '=', 'user_profiles.user_id')
             ->where('reviews.film_id', $id)
-            ->whereIn('reviews.status', ['published', 'flagged'])
-            ->orderByRaw('(SELECT COUNT(*) FROM review_likes WHERE review_likes.review_id = reviews.id) DESC')
-            ->orderBy('reviews.created_at', 'desc')
+            ->whereIn('reviews.status', ['published', 'flagged']);
+
+        // Rating filter: exact value, or an inclusive min..max range.
+        if ($rating !== null && $rating !== '') {
+            $query->where('reviews.rating', '=', (float) $rating);
+        }
+        if ($ratingMin !== null && $ratingMin !== '') {
+            $query->where('reviews.rating', '>=', (float) $ratingMin);
+        }
+        if ($ratingMax !== null && $ratingMax !== '') {
+            $query->where('reviews.rating', '<=', (float) $ratingMax);
+        }
+
+        // Data source tabs (no source param = all reviews).
+        switch ($filter) {
+            case 'friends':
+                // Reviews from users the current user follows.
+                if ($viewerUserId) {
+                    $query->whereIn('reviews.user_id', function ($sub) use ($viewerUserId) {
+                        $sub->select('user_id')
+                            ->from('followers')
+                            ->where('follower_id', $viewerUserId);
+                    });
+                } else {
+                    $query->whereRaw('1 = 0');
+                }
+                break;
+            case 'own':
+                // The current user's own reviews.
+                if ($viewerUserId) {
+                    $query->where('reviews.user_id', $viewerUserId);
+                } else {
+                    $query->whereRaw('1 = 0');
+                }
+                break;
+            case 'liked':
+                // Reviews liked by the current user, never their own.
+                if ($viewerUserId) {
+                    $query->whereExists(function ($sub) use ($viewerUserId) {
+                        $sub->select(DB::raw(1))
+                            ->from('review_likes')
+                            ->whereColumn('review_likes.review_id', 'reviews.id')
+                            ->where('review_likes.user_id', $viewerUserId);
+                    })->where('reviews.user_id', '!=', $viewerUserId);
+                } else {
+                    $query->whereRaw('1 = 0');
+                }
+                break;
+            default:
+                // 'all' (Popular): every review of the film.
+                break;
+        }
+
+        // Popularity = number of likes the review received from other users.
+        $byLikes = '(SELECT COUNT(*) FROM review_likes WHERE review_likes.review_id = reviews.id)';
+
+        switch ($sort) {
+            case 'newest':
+                $query->orderBy('reviews.created_at', 'desc');
+                break;
+            case 'earliest':
+                $query->orderBy('reviews.created_at', 'asc');
+                break;
+            case 'rating_desc':
+                $query->orderBy('reviews.rating', 'desc')
+                    ->orderBy('reviews.created_at', 'desc');
+                break;
+            case 'rating_asc':
+                $query->orderBy('reviews.rating', 'asc')
+                    ->orderBy('reviews.created_at', 'desc');
+                break;
+            case 'likes_desc':
+                $query->orderByRaw("{$byLikes} DESC")
+                    ->orderBy('reviews.created_at', 'desc');
+                break;
+            default:
+                // No explicit sort: keep the endpoint's previous ordering.
+                $query->orderByRaw("{$byLikes} DESC")
+                    ->orderBy('reviews.created_at', 'desc');
+                break;
+        }
+
+        $reviews = $query
             ->select(
                 'reviews.id',
                 'reviews.user_id',

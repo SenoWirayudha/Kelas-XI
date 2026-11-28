@@ -50,7 +50,7 @@ class StarRatingTestActivity : Activity() {
             val stars = StarRatingView(this).apply {
                 starSizeDp = 28f
                 starGapDp = 3f
-                setColors(0xFFE8B84B.toInt(), 0xFF4A463F.toInt())
+                setColors(0xFF4CAF50.toInt(), 0xFF4A463F.toInt())
                 this.rating = rating
             }
             row.addView(label, rowParams())
@@ -74,7 +74,7 @@ class StarRatingTestActivity : Activity() {
         val editableStars = StarRatingView(this).apply {
             starSizeDp = 40f
             starGapDp = 4f
-            setColors(0xFFE8B84B.toInt(), 0xFF4A463F.toInt())
+            setColors(0xFF4CAF50.toInt(), 0xFF4A463F.toInt())
             setEditable(true) { value ->
                 toast("Rated: $value")
             }

@@ -33,6 +33,7 @@
     <color name="brand_xxi">#d0ac7b</color>
     <color name="brand_cgv">#ee2a1f</color>
     <color name="brand_cinepolis">#1b2a5c</color>
+    <!-- Single shared star color: used by every star display AND input in the app. -->
     <color name="star_green">#4CAF50</color>
     <color name="star_yellow">#FFC107</color>
     <color name="star_green_empty">#20482C</color>

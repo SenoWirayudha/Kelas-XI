@@ -1,25 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Flat review row: no card, no background, full-width divider at the bottom. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="8dp"
-    app:cardBackgroundColor="@color/dark_card"
-    app:cardCornerRadius="12dp"
-    app:cardElevation="0dp"
-    app:strokeWidth="0dp">
+    android:orientation="vertical">
 
     <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:padding="12dp">
+        android:paddingStart="24dp"
+        android:paddingTop="16dp"
+        android:paddingEnd="40dp">
 
         <!-- User Avatar -->
         <ImageView
             android:id="@+id/ivUserPhoto"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
             android:contentDescription="@string/app_name"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent"
@@ -30,36 +29,25 @@
             android:id="@+id/tvUsername"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
-            android:layout_marginEnd="8dp"
+            android:layout_marginStart="8dp"
+            android:ellipsize="end"
             android:fontFamily="@font/font_family_inter"
-            android:textColor="@android:color/white"
+            android:maxLines="1"
+            android:textColor="@color/white"
             android:textSize="13sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toBottomOf="@id/ivUserPhoto"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toEndOf="@id/ivUserPhoto"
             app:layout_constraintTop_toTopOf="@id/ivUserPhoto"
             tools:text="@cinephile_99" />
-
-        <!-- Timestamp -->
-        <TextView
-            android:id="@+id/tvTimestamp"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
-            android:layout_marginTop="1dp"
-            android:textColor="#8899A6"
-            android:textSize="11sp"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toEndOf="@id/ivUserPhoto"
-            app:layout_constraintTop_toBottomOf="@id/tvUsername"
-            tools:text="2 days ago" />
 
         <!-- Rating Bar -->
         <com.komputerkit.moview.ui.common.StarRatingView
             android:id="@+id/star_rating"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="13dp"
             android:contentDescription="Star rating"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/ivUserPhoto" />
@@ -67,74 +55,72 @@
         <!-- Like Icon -->
         <ImageView
             android:id="@+id/iv_like"
-            android:layout_width="14dp"
-            android:layout_height="14dp"
+            android:layout_width="12dp"
+            android:layout_height="12dp"
             android:layout_marginStart="8dp"
-            android:src="@drawable/ic_heart_filled"
             android:contentDescription="Liked"
+            android:src="@drawable/ic_heart_filled"
             android:visibility="gone"
-            app:tint="@color/red"
+            app:layout_constraintBottom_toBottomOf="@id/star_rating"
             app:layout_constraintStart_toEndOf="@id/star_rating"
             app:layout_constraintTop_toTopOf="@id/star_rating"
-            app:layout_constraintBottom_toBottomOf="@id/star_rating" />
+            app:tint="@color/red" />
 
-        <!-- Review Content -->
+        <!-- Review Content: at most 4 lines, then ellipsis -->
         <TextView
             android:id="@+id/tvReviewText"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="10dp"
             android:ellipsize="end"
-            android:lineSpacingExtra="3dp"
-            android:maxLines="3"
-            android:textColor="@android:color/white"
+            android:lineSpacingExtra="1dp"
+            android:lineSpacingMultiplier="1.0"
+            android:maxLines="4"
+            android:textColor="@color/white"
             android:textSize="12sp"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/star_rating"
             tools:text="An absolute masterpiece! Christopher Nolan's vision of space exploration is breathtaking." />
 
-        <!-- Spoiler Overlay -->
-        <com.google.android.material.card.MaterialCardView
+        <!-- Spoiler placeholder (flat, same slot as the review text) -->
+        <LinearLayout
             android:id="@+id/card_spoiler_overlay"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
             android:visibility="gone"
-            app:cardBackgroundColor="#1A1828"
-            app:cardCornerRadius="8dp"
-            app:cardElevation="0dp"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/star_rating">
 
-            <LinearLayout
-                android:layout_width="match_parent"
+            <ImageView
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:contentDescription="Spoiler"
+                android:src="@drawable/ic_visibility_off"
+                app:tint="@color/text_secondary" />
+
+            <TextView
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:padding="10dp">
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:text="Review may contain spoilers. Tap to reveal."
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp" />
 
-                <ImageView
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:contentDescription="Spoiler"
-                    android:src="@drawable/ic_visibility_off"
-                    app:tint="#888888" />
-
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="10dp"
-                    android:layout_weight="1"
-                    android:text="Review may contain spoilers."
-                    android:textColor="#888888"
-                    android:textSize="13sp" />
-
-            </LinearLayout>
-
-        </com.google.android.material.card.MaterialCardView>
+        </LinearLayout>
 
     </androidx.constraintlayout.widget.ConstraintLayout>
 
-</com.google.android.material.card.MaterialCardView>
+    <!-- Full-width 1px divider between reviews -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="18dp"
+        android:background="@color/dark_card" />
+
+</LinearLayout>

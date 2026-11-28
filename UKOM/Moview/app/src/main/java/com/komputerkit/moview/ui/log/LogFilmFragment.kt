@@ -467,7 +467,7 @@ class LogFilmFragment : Fragment() {
             starSizeDp = 44f
             starGapDp = 4f
             setColors(
-                ContextCompat.getColor(requireContext(), R.color.star_yellow),
+                ContextCompat.getColor(requireContext(), R.color.star_green),
                 ContextCompat.getColor(requireContext(), R.color.text_secondary)
             )
             setEditable(true) { newRating ->

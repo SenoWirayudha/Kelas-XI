@@ -24,6 +24,56 @@ data class ReviewItem(
     val isLiked: Boolean = false
 )
 
+/**
+ * Sort + rating filter for the review list of one film.
+ * Defaults are "Newest first" with no rating filter.
+ */
+data class ReviewFilterState(
+    /** Default ordering of the tab that opens first (Popular = most liked). */
+    val sort: String = SORT_LIKES_DESC,
+    /** Rating filter mode: any, one exact value, or an inclusive min..max range. */
+    val ratingMode: String = RATING_ANY,
+    /** Exact star value (0.5 - 5.0) used by [RATING_RATED]. */
+    val ratingExact: Float? = null,
+    /** Inclusive bounds (0.5 - 5.0) used by [RATING_RANGE]. */
+    val ratingMin: Float? = null,
+    val ratingMax: Float? = null,
+    /** Data source tab: all users, followed users, own reviews, or reviews I liked. */
+    val source: String = SOURCE_POPULAR
+) {
+    val isDefault: Boolean
+        get() = sort == SORT_LIKES_DESC && ratingMode == RATING_ANY
+
+    /** Values actually sent to the API, so a stale value never leaks across modes. */
+    val exactRatingQuery: Float?
+        get() = if (ratingMode == RATING_RATED) ratingExact else null
+
+    val minRatingQuery: Float?
+        get() = if (ratingMode == RATING_RANGE) ratingMin else null
+
+    val maxRatingQuery: Float?
+        get() = if (ratingMode == RATING_RANGE) ratingMax else null
+
+    companion object {
+        const val SORT_NEWEST = "newest"
+        const val SORT_EARLIEST = "earliest"
+        const val SORT_RATING_DESC = "rating_desc"
+        const val SORT_RATING_ASC = "rating_asc"
+        /** Popularity = likes received from other users. */
+        const val SORT_LIKES_DESC = "likes_desc"
+
+        const val RATING_ANY = "any"
+        const val RATING_RATED = "rated"
+        const val RATING_RANGE = "range"
+
+        /** Values double as the API `filter` query parameter. */
+        const val SOURCE_POPULAR = "all"
+        const val SOURCE_FRIENDS = "friends"
+        const val SOURCE_YOU = "own"
+        const val SOURCE_LIKED = "liked"
+    }
+}
+
 class ReviewsListViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = MovieRepository()
@@ -49,8 +99,16 @@ class ReviewsListViewModel(application: Application) : AndroidViewModel(applicat
     private val _isLoadingMore = MutableLiveData<Boolean>(false)
     val isLoadingMore: LiveData<Boolean> = _isLoadingMore
 
+    /** Kept in the view model, so the choice survives while the screen is alive. */
+    var filterState: ReviewFilterState = ReviewFilterState()
+        private set
+
+    /** Cache key includes the options, so a changed filter always refetches. */
+    private fun currentKey(movieId: Int): String =
+        "reviews|$movieId|${filterState.source}|${filterState.sort}|${filterState.ratingMode}|${filterState.exactRatingQuery ?: ""}|${filterState.minRatingQuery ?: ""}|${filterState.maxRatingQuery ?: ""}"
+
     fun loadReviews(movieId: Int) {
-        val key = "reviews|$movieId"
+        val key = currentKey(movieId)
         if (loadJob?.isActive == true) return
         if (key == loadedKey && _reviews.value != null) {
             if (refreshJob?.isActive == true) return
@@ -90,7 +148,16 @@ class ReviewsListViewModel(application: Application) : AndroidViewModel(applicat
     private suspend fun fetchReviews(movieId: Int) {
         val userId = prefs.getInt("userId", 0)
         android.util.Log.d("ReviewsListVM", "loadReviews: movieId=$movieId, userId=$userId")
-        val slice = repository.getMovieReviewsPaged(movieId, 1)
+        val slice = repository.getMovieReviewsPaged(
+            movieId = movieId,
+            page = 1,
+            sort = filterState.sort,
+            rating = filterState.exactRatingQuery,
+            ratingMin = filterState.minRatingQuery,
+            ratingMax = filterState.maxRatingQuery,
+            filter = filterState.source,
+            viewerUserId = userId.takeIf { it > 0 }
+        )
         currentPage = slice.page
         lastPage = slice.lastPage
         android.util.Log.d("ReviewsListVM", "Got ${slice.items.size} reviews")
@@ -120,12 +187,21 @@ class ReviewsListViewModel(application: Application) : AndroidViewModel(applicat
         if (loadJob?.isActive == true || refreshJob?.isActive == true || loadMoreJob?.isActive == true) return
         if (_isLoadingMore.value == true) return
         if (currentPage >= lastPage) return
-        if (loadedKey != "reviews|$movieId") return
+        if (loadedKey != currentKey(movieId)) return
 
         loadMoreJob = viewModelScope.launch {
             _isLoadingMore.postValue(true)
             try {
-                val slice = repository.getMovieReviewsPaged(movieId, currentPage + 1)
+                val slice = repository.getMovieReviewsPaged(
+                    movieId = movieId,
+                    page = currentPage + 1,
+                    sort = filterState.sort,
+                    rating = filterState.exactRatingQuery,
+                    ratingMin = filterState.minRatingQuery,
+                    ratingMax = filterState.maxRatingQuery,
+                    filter = filterState.source,
+                    viewerUserId = prefs.getInt("userId", 0).takeIf { it > 0 }
+                )
                 if (slice.items.isEmpty()) {
                     lastPage = currentPage
                     return@launch
@@ -152,6 +228,55 @@ class ReviewsListViewModel(application: Application) : AndroidViewModel(applicat
                 android.util.Log.e("ReviewsListVM", "loadMore failed", e)
             } finally {
                 if (isActive) _isLoadingMore.postValue(false)
+            }
+        }
+    }
+
+    /**
+     * Applies the sheet's result and reloads page 1 with the new options.
+     */
+    fun applyFilters(movieId: Int, state: ReviewFilterState) {
+        if (state == filterState && loadedKey == currentKey(movieId)) return
+        filterState = state
+        reload(movieId)
+    }
+
+    /** Back to the default tab with "Most Liked" and no rating filter. */
+    fun resetFilters(movieId: Int) {
+        applyFilters(movieId, ReviewFilterState())
+    }
+
+    /** Switches the data source tab; sort and rating filter are kept. */
+    fun selectSource(movieId: Int, source: String) {
+        if (filterState.source == source) return
+        filterState = filterState.copy(source = source)
+        reload(movieId)
+    }
+
+    private fun reload(movieId: Int) {
+        loadJob?.cancel()
+        refreshJob?.cancel()
+        loadMoreJob?.cancel()
+        loadedKey = null
+        currentPage = 1
+        lastPage = 1
+        allItems = emptyList()
+        // Loading first, then clear: the old rows belong to the previous tab/filter.
+        _isLoading.value = true
+        _reviews.value = emptyList()
+        _isLoadingMore.value = false
+
+        loadJob = viewModelScope.launch {
+            try {
+                fetchReviews(movieId)
+                loadedKey = currentKey(movieId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("ReviewsListVM", "Error reloading reviews", e)
+                _reviews.postValue(emptyList())
+            } finally {
+                if (isActive) _isLoading.postValue(false)
             }
         }
     }

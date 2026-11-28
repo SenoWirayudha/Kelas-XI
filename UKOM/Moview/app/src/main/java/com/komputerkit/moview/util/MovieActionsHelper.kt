@@ -970,7 +970,7 @@ object MovieActionsHelper {
             starSizeDp = 44f
             starGapDp = 4f
             setColors(
-                ContextCompat.getColor(binding.root.context, R.color.star_yellow),
+                ContextCompat.getColor(binding.root.context, R.color.star_green),
                 ContextCompat.getColor(binding.root.context, R.color.text_secondary)
             )
             setEditable(true) { newRating ->

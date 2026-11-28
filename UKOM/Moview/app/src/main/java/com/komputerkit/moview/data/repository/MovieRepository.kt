@@ -2560,9 +2560,31 @@ class MovieRepository {
         PagedSlice(emptyList(), page, page)
     }
 
-    suspend fun getMovieReviewsPaged(movieId: Int, page: Int): PagedSlice<MovieReviewDto> = withContext(Dispatchers.IO) {
+    suspend fun getMovieReviewsPaged(
+        movieId: Int,
+        page: Int,
+        sort: String? = null,
+        /** Exact star value (0.5 - 5.0); null = no exact filter. */
+        rating: Float? = null,
+        /** Inclusive range bounds (0.5 - 5.0). */
+        ratingMin: Float? = null,
+        ratingMax: Float? = null,
+        /** all | friends | own | liked - the review source tab. */
+        filter: String? = null,
+        viewerUserId: Int? = null
+    ): PagedSlice<MovieReviewDto> = withContext(Dispatchers.IO) {
         try {
-            val response = apiService.getMovieReviews(movieId, page = page, perPage = PAGE_SIZE)
+            val response = apiService.getMovieReviews(
+                movieId,
+                page = page,
+                perPage = PAGE_SIZE,
+                sort = sort,
+                rating = rating,
+                ratingMin = ratingMin,
+                ratingMax = ratingMax,
+                filter = filter,
+                viewerUserId = viewerUserId
+            )
             PagedSlice(
                 items = if (response.success) response.data else emptyList(),
                 page = response.pagination.current_page,

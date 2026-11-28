@@ -202,7 +202,7 @@ class StarRatingView @JvmOverloads constructor(
         private const val DEFAULT_STAR_COUNT = 5
         private const val DEFAULT_STAR_SIZE_DP = 18f
         private const val DEFAULT_STAR_GAP_DP = 2f
-        private const val DEFAULT_ACTIVE_COLOR = 0xFFE8B84B.toInt()
+        private const val DEFAULT_ACTIVE_COLOR = 0xFF4CAF50.toInt()
         private const val DEFAULT_EMPTY_COLOR = 0xFF3D3A34.toInt()
     }
 }

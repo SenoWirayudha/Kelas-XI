@@ -100,7 +100,18 @@ interface MovieApiService {
     suspend fun getMovieReviews(
         @Path("id") id: Int,
         @Query("page") page: Int = 1,
-        @Query("per_page") perPage: Int = 20
+        @Query("per_page") perPage: Int = 20,
+        /** newest | earliest | rating_desc | rating_asc | likes_desc */
+        @Query("sort") sort: String? = null,
+        /** Exact star value (0.5 - 5.0); null = no exact filter. */
+        @Query("rating") rating: Float? = null,
+        /** Inclusive range bounds (0.5 - 5.0); null = unbounded on that side. */
+        @Query("rating_min") ratingMin: Float? = null,
+        @Query("rating_max") ratingMax: Float? = null,
+        /** all | friends | own | liked - the review source tab. */
+        @Query("filter") filter: String? = null,
+        /** Current user, needed by the friends / own / liked tabs. */
+        @Query("viewer_user_id") viewerUserId: Int? = null
     ): PaginatedResponse<MovieReviewDto>
 
     @GET("movies/{id}/watched-users")
