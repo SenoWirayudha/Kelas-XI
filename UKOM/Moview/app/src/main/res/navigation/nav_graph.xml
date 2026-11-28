@@ -279,6 +279,14 @@
             app:exitAnim="@anim/slide_out_left"
             app:popEnterAnim="@anim/slide_in_left"
             app:popExitAnim="@anim/slide_out_right" />
+        <!-- Like on one of my lists → open that list's detail page. -->
+        <action
+            android:id="@+id/action_notification_to_listDetail"
+            app:destination="@id/listDetailFragment"
+            app:enterAnim="@anim/slide_in_right"
+            app:exitAnim="@anim/slide_out_left"
+            app:popEnterAnim="@anim/slide_in_left"
+            app:popExitAnim="@anim/slide_out_right" />
     </fragment>
 
     <fragment
@@ -1417,6 +1425,11 @@
         <argument
             android:name="listId"
             app:argType="integer" />
+        <!-- Opened from a comment/reply notification: show the comments sheet. -->
+        <argument
+            android:name="openComments"
+            android:defaultValue="false"
+            app:argType="boolean" />
         <action
             android:id="@+id/action_listDetail_to_listEditor"
             app:destination="@id/listEditorFragment"

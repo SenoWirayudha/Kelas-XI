@@ -861,6 +861,9 @@ data class NotificationDto(
     val review_id: Int?,
     val comment_content: String?,
     val message: String,
+    val rating: Float? = null,
+    val list_id: Int? = null,
+    val list_title: String? = null,
     val is_read: Boolean,
     val time_ago: String,
     val section: String,
@@ -873,6 +876,10 @@ data class NotificationResponse(
     val today: List<NotificationDto>,
     val yesterday: List<NotificationDto>,
     val last_week: List<NotificationDto>
+)
+
+data class UnreadCountData(
+    val unread_count: Int = 0
 )
 
 data class TheatricalMovieDto(

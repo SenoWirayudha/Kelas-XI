@@ -15,6 +15,9 @@ import com.komputerkit.moview.util.ServerConfig
 import com.komputerkit.moview.util.applyCustomMedia
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -72,6 +75,15 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
     /** True while a (re)load is running; drives the pull-to-refresh spinner. */
     private val _isLoading = MutableLiveData(false)
     val isLoading: LiveData<Boolean> = _isLoading
+
+    /**
+     * True until the FIRST profile payload is fully applied (header, stats,
+     * rating distribution, favorites + their review flags, pinned lists and
+     * recent activity). The skeleton is bound to this, not to whichever
+     * section happens to arrive first.
+     */
+    private val _initialLoading = MutableLiveData(true)
+    val initialLoading: LiveData<Boolean> = _initialLoading
     
     fun loadProfileData(userId: Int, force: Boolean = false) {
         val targetUserId = if (userId > 0) userId else prefs.getInt("userId", 0)
@@ -86,6 +98,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
             _userName.postValue(username)
             _isOfficial.postValue(false)
             _pinnedLists.postValue(emptyList())
+            _initialLoading.value = false
             return
         }
 
@@ -94,6 +107,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
         if (loadJob?.isActive == true) return
         if (!force && key == loadedKey && _favoriteMovies.value != null) return
         _isLoading.value = true
+        _initialLoading.value = true
         loadJob = viewModelScope.launch {
             try {
                 Log.d("ProfileViewModel", "Calling API getUserProfile...")
@@ -131,35 +145,59 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                     _profilePhotoUrl.postValue(profileData.profile.profile_photo_url)
                     _backdropUrl.postValue(profileData.profile.backdrop_url)
                     
-                    // Convert favorites ke Movie list
-                    val rawFavorites = profileData.favorites.map { fav ->
-                        Log.d("ProfileViewModel", "Favorite: ${fav.title}, poster: ${fav.poster_path}")
-                        
-                        // Check if user has review for this movie
-                        val userReview = repository.getUserReviewForMovie(targetUserId, fav.id)
-                        
-                        Movie(
-                            id = fav.id,
-                            title = fav.title,
-                            posterUrl = fav.poster_path ?: "",
-                            averageRating = 0f,
-                            genre = "",
-                            releaseYear = fav.year,
-                            description = "",
-                            hasReview = userReview != null,
-                            reviewId = userReview?.review_id ?: 0,
-                            userRating = 0f,
-                            favoriteId = fav.favorite_id
-                        )
+                    // Favorites need one "has review?" lookup per film. Run them
+                    // in parallel with the diary request instead of one-after-another,
+                    // so the first full payload arrives as one batch.
+                    val favoritesDeferred = async {
+                        coroutineScope {
+                            profileData.favorites.map { fav ->
+                                async {
+                                    val userReview = try {
+                                        repository.getUserReviewForMovie(targetUserId, fav.id)
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        null
+                                    }
+
+                                    Movie(
+                                        id = fav.id,
+                                        title = fav.title,
+                                        posterUrl = fav.poster_path ?: "",
+                                        averageRating = 0f,
+                                        genre = "",
+                                        releaseYear = fav.year,
+                                        description = "",
+                                        hasReview = userReview != null,
+                                        reviewId = userReview?.review_id ?: 0,
+                                        userRating = 0f,
+                                        favoriteId = fav.favorite_id
+                                    )
+                                }
+                            }.awaitAll()
+                        }
                     }
+                    val diaryDeferred = async {
+                        try {
+                            repository.getUserDiary(targetUserId)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Log.e("ProfileViewModel", "Error loading recent activity", e)
+                            emptyList()
+                        }
+                    }
+
+                    val rawFavorites = favoritesDeferred.await()
                     val favCustomMedia = repository.batchCustomMedia(
                         targetUserId, rawFavorites.map { it.id }, "favorites"
                     )
                     val favorites = rawFavorites.applyCustomMedia(favCustomMedia)
                     Log.d("ProfileViewModel", "Posting ${favorites.size} favorites")
                     _favoriteMovies.postValue(favorites)
-                    
-                    // Stats dari API
+
+                    // Stats dari API (header, statistics and rating distribution
+                    // all arrive in the same profile response).
                     Log.d("ProfileViewModel", "Stats - Films: ${profileData.statistics.films}, Diary: ${profileData.statistics.diary}")
                     _stats.postValue(UserStats(
                         films = profileData.statistics.films,
@@ -173,21 +211,12 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                         totalRatings = profileData.statistics.total_ratings ?: 0,
                         ratingDistribution = buildRatingDistribution(profileData.statistics.rating_distribution)
                     ))
-                    
-                    // Load recent activity from diary (latest 4 entries)
-                    try {
-                        val diaryEntries = repository.getUserDiary(targetUserId)
-                        // poster_path is already resolved per-diary by the backend COALESCE
-                        // subquery in getDiary, so no batchCustomMedia call is needed here.
-                        _recentActivity.postValue(diaryEntries.take(4))
-                        Log.d("ProfileViewModel", "Loaded ${diaryEntries.take(4).size} recent diary entries")
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Log.e("ProfileViewModel", "Error loading recent activity", e)
-                        _recentActivity.postValue(emptyList())
-                    }
-                    
+
+                    // Recent activity (parallel fetch started above).
+                    val diaryEntries = diaryDeferred.await()
+                    _recentActivity.postValue(diaryEntries.take(4))
+                    Log.d("ProfileViewModel", "Loaded ${diaryEntries.take(4).size} recent diary entries")
+
                     Log.d("ProfileViewModel", "=== Profile data loaded successfully ===")
                 } else {
                     // API call failed, bisa tampilkan error atau fallback
@@ -213,7 +242,12 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                 _favoriteMovies.postValue(emptyList())
                 _recentActivity.postValue(emptyList())
             } finally {
-                _isLoading.postValue(false)
+                if (isActive) {
+                    _isLoading.postValue(false)
+                    // Only now is the first paint complete: the fragment dismisses
+                    // the skeleton on this flag, never on the first section.
+                    _initialLoading.postValue(false)
+                }
             }
             loadedKey = key
         }

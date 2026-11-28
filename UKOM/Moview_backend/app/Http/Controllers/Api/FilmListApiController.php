@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Controller;
 use App\Models\FilmList;
 use App\Models\FilmListComment;
@@ -178,6 +179,15 @@ class FilmListApiController extends Controller
         $viewerId = (int) $userId;
         $list = FilmList::findOrFail((int) $listId);
 
+        // Liking your own list is not allowed (the UI also disables it; this is
+        // the authoritative guard so a direct API call cannot bypass it).
+        if ((int) $list->user_id === $viewerId) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Anda tidak bisa menyukai list milik sendiri.',
+            ], 403);
+        }
+
         $existing = FilmListLike::where('film_list_id', $list->id)
             ->where('user_id', $viewerId)
             ->first();
@@ -191,6 +201,34 @@ class FilmListApiController extends Controller
                 'user_id' => $viewerId,
             ]);
             $isLiked = true;
+
+            // Notify the owner once per (actor, list), following the review-like
+            // pattern: the notification is kept when the like is removed, so an
+            // unlike → like again cycle must not create a duplicate.
+            $alreadyNotified = DB::table('notifications')
+                ->where('user_id', (int) $list->user_id)
+                ->where('actor_id', $viewerId)
+                ->where('type', 'like_list')
+                ->where('related_id', (int) $list->id)
+                ->exists();
+
+            if (!$alreadyNotified) {
+                $actorName = DB::table('user_profiles')
+                    ->where('user_id', $viewerId)
+                    ->value('display_name');
+                if (!$actorName) {
+                    $actorName = DB::table('users')->where('id', $viewerId)->value('username') ?: 'User';
+                }
+
+                NotificationController::createNotification(
+                    (int) $list->user_id,
+                    $viewerId,
+                    'like_list',
+                    "{$actorName} liked your {$list->title} list",
+                    null,
+                    (int) $list->id
+                );
+            }
         }
 
         return response()->json([
@@ -797,6 +835,7 @@ class FilmListApiController extends Controller
         // Replies are one level deep, like review comments: replying to a reply
         // attaches to the same top-level comment.
         $parentId = null;
+        $parentComment = null;
         if (!empty($validated['parent_id'])) {
             $parent = FilmListComment::where('film_list_id', $list->id)
                 ->where('id', $validated['parent_id'])
@@ -806,6 +845,9 @@ class FilmListApiController extends Controller
                 return response()->json(['success' => false, 'message' => 'Komentar induk tidak ditemukan.'], 404);
             }
             $parentId = $parent->parent_id ?: $parent->id;
+            // Notification target is always the author of the clicked comment
+            // (when replying to a reply, that is the reply's author).
+            $parentComment = $parent;
         }
 
         $comment = FilmListComment::create([
@@ -817,6 +859,35 @@ class FilmListApiController extends Controller
         ]);
 
         $comment->load('user.userProfile');
+
+        // Notify the list owner (new comment) or the parent comment's author
+        // (reply). Self actions never notify; a reply only ever sends ONE
+        // notification (reply), even when the parent author is the list owner.
+        $actorName = $comment->user?->userProfile?->display_name
+            ?: $comment->user?->username
+            ?: 'User';
+
+        if ($parentComment) {
+            if ((int) $parentComment->user_id !== (int) $userId) {
+                NotificationController::createNotification(
+                    (int) $parentComment->user_id,
+                    (int) $userId,
+                    'reply_list_comment',
+                    "{$actorName} replied to your comment on {$list->title} list",
+                    null,
+                    (int) $comment->id
+                );
+            }
+        } elseif ((int) $list->user_id !== (int) $userId) {
+            NotificationController::createNotification(
+                (int) $list->user_id,
+                (int) $userId,
+                'comment_list',
+                "{$actorName} commented on your {$list->title} list",
+                null,
+                (int) $comment->id
+            );
+        }
 
         return response()->json([
             'success' => true,
@@ -845,8 +916,17 @@ class FilmListApiController extends Controller
         }
 
         // Replies go with their parent, mirroring the review comment endpoint.
+        $replyIds = FilmListComment::where('parent_id', $comment->id)->pluck('id')->all();
         FilmListComment::where('parent_id', $comment->id)->delete();
         $comment->delete();
+
+        // Deleting a comment also removes the notifications it produced (the
+        // parent comment itself and every reply that just went with it).
+        $deletedCommentIds = array_merge([(int) $comment->id], array_map('intval', $replyIds));
+        DB::table('notifications')
+            ->whereIn('related_id', $deletedCommentIds)
+            ->whereIn('type', ['comment_list', 'reply_list_comment'])
+            ->delete();
 
         return response()->json([
             'success' => true,

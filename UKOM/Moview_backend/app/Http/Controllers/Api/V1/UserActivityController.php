@@ -2549,13 +2549,11 @@ class UserActivityController extends Controller
                             ->where('user_profiles.user_id', $userId)
                             ->value('user_profiles.display_name') ?? DB::table('users')->where('id', $userId)->value('username');
                         
-                        $stars = str_repeat('★', (int)$review->rating);
-                        
                         NotificationController::createNotification(
                             $review->review_user_id,
                             $userId,
                             'like_review',
-                            "{$likerName} liked your {$stars} review of {$review->movie_title}",
+                            "{$likerName} liked your review of {$review->movie_title}",
                             $review->film_id,
                             $reviewId
                         );

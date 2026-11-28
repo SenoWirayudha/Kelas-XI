@@ -407,6 +407,8 @@ class FilmListViewModel(application: Application) : AndroidViewModel(application
     fun toggleListLike(listId: Int) {
         val userId = currentUserId
         if (userId <= 0 || listId <= 0 || likeRequestInFlight) return
+        // Own list can't be liked (UI disables the button; backend rejects too).
+        if (list.value?.userId == userId) return
         likeRequestInFlight = true
         viewModelScope.launch {
             try {

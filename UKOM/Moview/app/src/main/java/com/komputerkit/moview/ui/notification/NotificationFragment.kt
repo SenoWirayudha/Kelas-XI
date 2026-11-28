@@ -134,6 +134,23 @@ class NotificationFragment : Fragment() {
                     findNavController().navigate(action)
                 }
             }
+            NotificationType.LIKE_LIST -> {
+                // Navigate to the liked list's detail page.
+                notification.listId?.let { listId ->
+                    findNavController().navigate(
+                        NotificationFragmentDirections.actionNotificationToListDetail(listId, false)
+                    )
+                }
+            }
+            NotificationType.COMMENT_LIST, NotificationType.REPLY_LIST_COMMENT -> {
+                // Same pattern as review comments: open the list and its comments
+                // sheet straight away.
+                notification.listId?.let { listId ->
+                    findNavController().navigate(
+                        NotificationFragmentDirections.actionNotificationToListDetail(listId, true)
+                    )
+                }
+            }
         }
     }
 

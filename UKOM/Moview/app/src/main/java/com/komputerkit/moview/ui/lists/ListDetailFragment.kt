@@ -60,6 +60,9 @@ class ListDetailFragment : Fragment() {
     /** Set once the deferred first load has been kicked off. */
     private var initialLoadStarted = false
 
+    /** Comment/reply notifications open the comments sheet after the first render. */
+    private var commentsAutoOpened = false
+
     private val listId: Int get() = args.listId
     private val isOwner: Boolean get() = currentList?.userId == viewModel.currentUserId
 
@@ -228,6 +231,15 @@ class ListDetailFragment : Fragment() {
         // DiffUtil keeps this cheap: only changed cells are re-bound.
         orderedItems = list.items.sortedBy { it.position }
         applyDisplayOrder()
+
+        // Arriving from a list comment/reply notification: open the sheet once
+        // the list has rendered (same behaviour as review notifications).
+        if (args.openComments && !commentsAutoOpened) {
+            commentsAutoOpened = true
+            binding.root.post {
+                if (isAdded && !commentsSheet.isShowing) showCommentsSheet()
+            }
+        }
     }
 
     /**

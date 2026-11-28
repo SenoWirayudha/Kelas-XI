@@ -304,11 +304,16 @@ class ProfileFragment : Fragment() {
             binding.swipeRefresh.isRefreshing = loading
         }
 
+        // Skeleton follows the single derived first-load flag: it only disappears
+        // after header, stats, favorites, pinned lists and activity are all in.
+        viewModel.initialLoading.observe(viewLifecycleOwner) { loading ->
+            if (!loading) hideSkeleton()
+        }
+
         viewModel.userName.observe(viewLifecycleOwner) { name ->
             Log.d("ProfileFragment", "Username observed: $name")
             binding.tvUserName.text = name
             binding.tvToolbarName.text = name  // Set toolbar name
-            hideSkeleton()
         }
 
         viewModel.isOfficial.observe(viewLifecycleOwner) { official ->

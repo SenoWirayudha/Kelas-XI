@@ -171,6 +171,7 @@ Route::prefix('v1')->group(function () {
     
     // Notifications
     Route::get('users/{userId}/notifications', [NotificationController::class, 'getNotifications'])->where('userId', '[0-9]+');
+    Route::get('users/{userId}/notifications/unread-count', [NotificationController::class, 'unreadCount'])->where('userId', '[0-9]+');
     Route::put('users/{userId}/notifications/{notificationId}/read', [NotificationController::class, 'markAsRead'])->where(['userId' => '[0-9]+', 'notificationId' => '[0-9]+']);
     Route::put('users/{userId}/notifications/read-all', [NotificationController::class, 'markAllAsRead'])->where('userId', '[0-9]+');
     

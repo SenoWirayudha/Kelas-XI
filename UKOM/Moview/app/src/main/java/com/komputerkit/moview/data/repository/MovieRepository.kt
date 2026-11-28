@@ -1554,12 +1554,25 @@ class MovieRepository {
             relatedId = dto.related_id,
             reviewId = dto.review_id,
             commentContent = dto.comment_content,
+            rating = dto.rating,
+            listId = dto.list_id,
+            listTitle = dto.list_title,
             isRead = dto.is_read,
             type = NotificationType.fromString(dto.type),
             section = NotificationSection.fromString(dto.section)
         )
     }
     
+    suspend fun getUnreadNotificationCount(userId: Int): Int = withContext(Dispatchers.IO) {
+        try {
+            val response = apiService.getUnreadNotificationCount(userId)
+            if (response.success) response.data?.unread_count ?: 0 else 0
+        } catch (e: Exception) {
+            android.util.Log.e("MovieRepository", "Error getting unread count: ${e.message}", e)
+            0
+        }
+    }
+
     suspend fun markNotificationAsRead(userId: Int, notificationId: Int): Boolean = withContext(Dispatchers.IO) {
         try {
             val response = apiService.markNotificationAsRead(userId, notificationId)

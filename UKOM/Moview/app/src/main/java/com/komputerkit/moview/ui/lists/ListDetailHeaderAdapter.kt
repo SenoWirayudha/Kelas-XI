@@ -104,21 +104,30 @@ class ListDetailHeaderAdapter(
 
             // Likes: filled heart + accent when the viewer liked this list,
             // count comes from the like endpoints (same state as the server).
+            // An owner never sees their own list as liked.
+            val canLike = !isOwner
+            val likedByViewer = isLiked && canLike
             binding.ivLike.setImageResource(
-                if (isLiked) R.drawable.ic_heart_filled else R.drawable.ic_heart_outline
+                if (likedByViewer) R.drawable.ic_heart_filled else R.drawable.ic_heart_outline
             )
             binding.ivLike.imageTintList = ColorStateList.valueOf(
                 ContextCompat.getColor(
                     binding.root.context,
-                    if (isLiked) R.color.red else R.color.text_secondary
+                    if (likedByViewer) R.color.red else R.color.text_secondary
                 )
             )
             binding.tvLikeCount.text = likeCount.toString()
             binding.tvCommentCount.text = commentCount.toString()
 
             // Whole icon + count is the touch target (40dp tall), not just the
-            // 18dp glyph: tapping either likes/unlikes the list.
-            binding.btnLike.setOnClickListener { onLikeClick() }
+            // 18dp glyph: tapping either likes/unlikes the list. You cannot like
+            // your own list: the count stays visible but the control is inert
+            // (no ripple/press effect), and the backend rejects it too.
+            binding.btnLike.isEnabled = canLike
+            binding.btnLike.isClickable = canLike
+            binding.btnLike.setOnClickListener(
+                if (canLike) View.OnClickListener { onLikeClick() } else null
+            )
 
             // Hero backdrop = backdrop of film #1, only when the owner enabled it.
             // Without one the whole area (image + scrim/fade + spacing) is

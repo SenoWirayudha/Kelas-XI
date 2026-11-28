@@ -14,13 +14,17 @@ data class Notification(
     val relatedId: Int? = null, // comment_id for comments
     val reviewId: Int? = null, // review_id for navigating to review
     val commentContent: String? = null, // content of comment/reply
+    val rating: Float? = null, // review rating for like_review (half-star aware)
+    val listId: Int? = null, // film_list id for list notifications
+    val listTitle: String? = null, // title to embolden inside the message
     val isRead: Boolean = false,
     val type: NotificationType,
     val section: NotificationSection
 )
 
 enum class NotificationType {
-    LIKE_REVIEW, COMMENT_REVIEW, REPLY_COMMENT, FOLLOW;
+    LIKE_REVIEW, COMMENT_REVIEW, REPLY_COMMENT, FOLLOW, LIKE_LIST,
+    COMMENT_LIST, REPLY_LIST_COMMENT;
     
     companion object {
         fun fromString(value: String): NotificationType {
@@ -29,6 +33,9 @@ enum class NotificationType {
                 "comment_review" -> COMMENT_REVIEW
                 "reply_comment" -> REPLY_COMMENT
                 "follow" -> FOLLOW
+                "like_list" -> LIKE_LIST
+                "comment_list" -> COMMENT_LIST
+                "reply_list_comment" -> REPLY_LIST_COMMENT
                 else -> FOLLOW
             }
         }

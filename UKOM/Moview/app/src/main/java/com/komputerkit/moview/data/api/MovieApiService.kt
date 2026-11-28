@@ -477,6 +477,11 @@ interface MovieApiService {
     suspend fun getNotifications(
         @Path("userId") userId: Int
     ): ApiResponse<NotificationResponse>
+
+    @GET("users/{userId}/notifications/unread-count")
+    suspend fun getUnreadNotificationCount(
+        @Path("userId") userId: Int
+    ): ApiResponse<UnreadCountData>
     
     @PUT("users/{userId}/notifications/{notificationId}/read")
     suspend fun markNotificationAsRead(

@@ -15,7 +15,9 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavController
 import androidx.navigation.NavOptions
 import androidx.navigation.fragment.NavHostFragment
@@ -32,6 +34,8 @@ import com.komputerkit.moview.util.WindowInsetsHelper
 import com.komputerkit.moview.util.showSnackbar
 import com.komputerkit.moview.util.SnackbarType
 import com.komputerkit.moview.databinding.ActivityMainBinding
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
@@ -55,6 +59,9 @@ class MainActivity : AppCompatActivity() {
     /** Event ids from the last festival list fetch (used for the Bioskop dot). */
     private var knownEventIds: Set<Int> = emptySet()
 
+    /** Throttles app-level unread-count refreshes from navigation changes. */
+    private var lastBadgeRefreshAt = 0L
+
     // Standard forward push animation (enter from right, exit to left) used for
     // navigate-by-id pushes that have no <action> to carry anim attrs.
     private val forwardNavOptions: NavOptions
@@ -77,9 +84,19 @@ class MainActivity : AppCompatActivity() {
 
         setupNavigation()
         checkLoginStatus()
-        loadUnreadNotificationCount()
         refreshBioskopBadge()
         handleMovieDetailIntent(intent)
+
+        // App-level badge: refresh while the app is in the foreground so new
+        // notifications show on the navbar without opening the page first.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (isActive) {
+                    delay(30_000L)
+                    loadUnreadNotificationCount()
+                }
+            }
+        }
 
         // Global network/5xx errors surfaced by the OkHttp interceptor
         // (repositories swallow them, so screens would otherwise fail silently).
@@ -91,6 +108,12 @@ class MainActivity : AppCompatActivity() {
 
         // --- DEBUG: runtime font verification (auto-removed after confirmed, keep log only) ---
         binding.root.post { verifyFontsAtRuntime() }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Foreground return / login: refresh the badge immediately.
+        loadUnreadNotificationCount(force = true)
     }
 
     /**
@@ -285,6 +308,15 @@ class MainActivity : AppCompatActivity() {
                 R.id.filmPickerFragment,
                 R.id.addToListFragment -> {
                     binding.bottomNavigation.visibility = View.GONE
+                    // Logged-out / auth destinations: never keep the previous
+                    // account's notification badge.
+                    if (destination.id == R.id.loginFragment ||
+                        destination.id == R.id.signUpFragment ||
+                        destination.id == R.id.verifyOtpFragment ||
+                        destination.id == R.id.forgotPasswordFragment
+                    ) {
+                        updateNotificationBadge(0)
+                    }
                 }
                 R.id.navigation_search -> {
                     val isSelectMovieMode = arguments?.getBoolean("selectMovieMode", false) == true
@@ -292,6 +324,9 @@ class MainActivity : AppCompatActivity() {
                 }
                 else -> {
                     binding.bottomNavigation.visibility = View.VISIBLE
+                    // Entering a logged-in destination (e.g. right after login)
+                    // refreshes the badge immediately, throttled to avoid spam.
+                    loadUnreadNotificationCount()
                     restoreDefaultWindowChrome()
                 }
             }
@@ -667,15 +702,27 @@ class MainActivity : AppCompatActivity() {
         // If logged in, stay at default destination (home)
     }
     
-    private fun loadUnreadNotificationCount() {
+    private fun loadUnreadNotificationCount(force: Boolean = false) {
         val sharedPrefs = getSharedPreferences("MoviewPrefs", Context.MODE_PRIVATE)
         val userId = sharedPrefs.getInt("userId", 0)
-        if (userId == 0) return
-        
+        val isLoggedIn = sharedPrefs.getBoolean("isLoggedIn", false)
+
+        // Reset immediately when no account is active (logout / account switch).
+        if (!isLoggedIn || userId == 0) {
+            lastBadgeRefreshAt = 0L
+            updateNotificationBadge(0)
+            return
+        }
+
+        // Throttle duplicate calls from tab/destination changes.
+        val now = System.currentTimeMillis()
+        if (!force && now - lastBadgeRefreshAt < 3_000L) return
+        lastBadgeRefreshAt = now
+
         lifecycleScope.launch {
             try {
-                val repository = MovieRepository()
-                repository.getNotificationsAsync(userId)
+                val count = MovieRepository().getUnreadNotificationCount(userId)
+                updateNotificationBadge(count)
             } catch (_: Exception) { }
         }
     }
