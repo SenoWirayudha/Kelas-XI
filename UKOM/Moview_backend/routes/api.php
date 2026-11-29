@@ -104,6 +104,9 @@ Route::prefix('v1')->group(function () {
     Route::get('users/{userId}/reviews', [UserActivityController::class, 'getReviews']);
     
     Route::get('/users/{userId}/likes', [UserActivityController::class, 'getLikes']);
+    // Profile "Liked" screen: the reviews and the lists this user liked.
+    Route::get('users/{userId}/liked-reviews', [UserActivityController::class, 'getLikedReviews'])->where('userId', '[0-9]+');
+    Route::get('users/{userId}/liked-lists', [\App\Http\Controllers\Api\FilmListApiController::class, 'likedLists'])->where('userId', '[0-9]+');
     Route::get('/users/{userId}/watchlist', [UserActivityController::class, 'getWatchlist']);
     Route::get('/users/{userId}/followers', [UserActivityController::class, 'getFollowers']);
     Route::get('/users/{userId}/following', [UserActivityController::class, 'getFollowing']);

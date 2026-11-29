@@ -462,6 +462,145 @@ class UserActivityController extends Controller
     }
 
     /**
+     * Reviews the user liked (other people's reviews, any film).
+     *
+     * Backs the Reviews tab on the profile's "Liked" screen. Rows are shaped
+     * exactly like GET /users/{id}/reviews so the app can reuse the same item
+     * component, and removed/flagged reviews or reviews by banned users never
+     * make it into the list.
+     */
+    public function getLikedReviews(Request $request, $userId)
+    {
+        try {
+            $userId = (int) $userId;
+            $perPage = (int) $request->get('per_page', 20);
+            $perPage = $perPage > 0 ? min($perPage, 50) : 20;
+            $page = max(1, (int) $request->get('page', 1));
+
+            // Artwork belongs to the review author's diary entry, so the media
+            // lookups are keyed by reviews.user_id instead of the viewer.
+            $base = DB::table('review_likes')
+                ->join('reviews', 'review_likes.review_id', '=', 'reviews.id')
+                ->join('movies', 'reviews.film_id', '=', 'movies.id')
+                ->join('users', 'reviews.user_id', '=', 'users.id')
+                ->leftJoin('user_profiles', 'users.id', '=', 'user_profiles.user_id')
+                // One diary per review: a film rewatched twice has several diary
+                // rows, and joining them raw duplicated the review row (and its
+                // count). MAX(id) keeps the newest entry, BOOL_OR keeps "rewatched".
+                ->leftJoinSub(
+                    DB::table('diaries')
+                        ->whereNotNull('review_id')
+                        ->select(
+                            'review_id',
+                            'user_id',
+                            'film_id',
+                            DB::raw('MAX(id) as id'),
+                            DB::raw('MAX(is_rewatched) as is_rewatched')
+                        )
+                        ->groupBy('review_id', 'user_id', 'film_id'),
+                    'diaries',
+                    function ($join) {
+                        $join->on('reviews.film_id', '=', 'diaries.film_id')
+                             ->on('reviews.id', '=', 'diaries.review_id')
+                             ->on('reviews.user_id', '=', 'diaries.user_id');
+                    }
+                )
+                ->where('review_likes.user_id', $userId)
+                ->where('reviews.user_id', '!=', $userId)
+                ->where('reviews.status', 'published')
+                ->where('users.status', 'active');
+
+            $total = (clone $base)->count();
+
+            $reviews = $base
+                ->select(
+                    'reviews.id as review_id',
+                    'reviews.user_id',
+                    'users.username',
+                    'users.is_official',
+                    'user_profiles.display_name',
+                    'user_profiles.profile_photo',
+                    'movies.id',
+                    'movies.title',
+                    'movies.release_year as year',
+                    'reviews.rating',
+                    'reviews.is_liked',
+                    'reviews.watched_at',
+                    'reviews.title as review_title',
+                    'reviews.content',
+                    'reviews.is_spoiler',
+                    'reviews.created_at',
+                    'review_likes.created_at as liked_at',
+                    DB::raw('COALESCE(diaries.is_rewatched, 0) as is_rewatched'),
+                    DB::raw('COALESCE(diaries.id, 0) as diary_id'),
+                    DB::raw("COALESCE(
+                        (SELECT mm.media_path FROM user_change_medias ucm
+                         JOIN movie_media mm ON ucm.media_id = mm.id
+                         WHERE ucm.user_id = reviews.user_id
+                           AND ucm.film_id = reviews.film_id
+                           AND ucm.type IN ('reviews', 'logged')
+                           AND ucm.media_category = 'poster'
+                           AND ucm.diaries_id = diaries.id
+                         ORDER BY ucm.updated_at DESC LIMIT 1),
+                        (SELECT mm.media_path FROM movie_media mm
+                         WHERE mm.movie_id = movies.id
+                           AND mm.media_type = 'poster'
+                           AND mm.is_default = 1
+                         LIMIT 1)
+                    ) as poster_path"),
+                    DB::raw("(SELECT mm.media_path FROM user_change_medias ucm
+                         JOIN movie_media mm ON ucm.media_id = mm.id
+                         WHERE ucm.user_id = reviews.user_id
+                           AND ucm.film_id = reviews.film_id
+                           AND ucm.type IN ('reviews', 'logged')
+                           AND ucm.media_category = 'backdrop'
+                           AND ucm.diaries_id = diaries.id
+                         ORDER BY ucm.updated_at DESC LIMIT 1) as backdrop_path")
+                )
+                ->orderByDesc('review_likes.created_at')
+                ->orderByDesc('reviews.id')
+                ->offset(($page - 1) * $perPage)
+                ->limit($perPage)
+                ->get();
+
+            $reviews = $reviews->map(function ($review) {
+                $review->is_spoiler = (bool) $review->is_spoiler;
+                $review->is_liked = (bool) $review->is_liked;
+                $review->is_rewatched = (bool) $review->is_rewatched;
+                $review->is_official = (bool) $review->is_official;
+                $review->diary_id = (int) $review->diary_id;
+                if ($review->poster_path && !str_starts_with($review->poster_path, 'http')) {
+                    $review->poster_path = "http://10.0.2.2:8000/storage/{$review->poster_path}";
+                }
+                if (!empty($review->backdrop_path) && !str_starts_with($review->backdrop_path, 'http')) {
+                    $review->backdrop_path = "http://10.0.2.2:8000/storage/{$review->backdrop_path}";
+                }
+                // Author block: the row shows whose review this is.
+                if (!empty($review->profile_photo) && !str_starts_with($review->profile_photo, 'http')) {
+                    $review->profile_photo = url('storage/' . $review->profile_photo);
+                }
+                return $review;
+            });
+
+            return response()->json([
+                'success' => true,
+                'data' => $reviews,
+                'pagination' => [
+                    'current_page' => $page,
+                    'last_page' => max(1, (int) ceil($total / $perPage)),
+                    'per_page' => $perPage,
+                    'total' => $total,
+                ],
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to fetch liked reviews: ' . $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
      * Copies the diary entry's chosen artwork (saved under type 'logged') into the 'reviews'
      * context, so a log edited into a review keeps the same poster/backdrop everywhere.
      * Idempotent: an existing 'reviews' row is never duplicated.

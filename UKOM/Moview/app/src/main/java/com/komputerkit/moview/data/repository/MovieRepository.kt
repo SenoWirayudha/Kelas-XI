@@ -14,6 +14,9 @@ import com.komputerkit.moview.data.model.FriendActivity
 import com.komputerkit.moview.data.model.Movie
 import com.komputerkit.moview.data.model.TheatricalMovie
 import com.komputerkit.moview.data.model.LikedReview
+import com.komputerkit.moview.data.model.FilmList
+import com.komputerkit.moview.data.model.Review
+import com.komputerkit.moview.data.model.toModel
 import com.komputerkit.moview.data.model.User
 import com.komputerkit.moview.data.model.Notification
 import com.komputerkit.moview.data.model.NotificationType
@@ -2474,6 +2477,84 @@ class MovieRepository {
             }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: Exception) {
+            e.printStackTrace()
+            PagedSlice(emptyList(), page, page)
+        }
+    }
+
+    /**
+     * Reviews this user liked (other people's, any film) — the profile's
+     * "Liked → Reviews" tab. Rows are mapped exactly like the My Reviews screen
+     * so the same row component can render them.
+     */
+    suspend fun getLikedReviewsPaged(userId: Int, page: Int): PagedSlice<Review> = withContext(Dispatchers.IO) {
+        try {
+            val response = apiService.getUserLikedReviews(userId, page = page, perPage = PAGE_SIZE)
+            if (response.success && response.data != null) {
+                val items = response.data.map { dto ->
+                    val movie = Movie(
+                        id = dto.id,
+                        title = dto.title,
+                        posterUrl = ServerConfig.resolveStorageUrl(dto.poster_path),
+                        averageRating = dto.rating ?: 0f,
+                        genre = "",
+                        releaseYear = dto.year.toIntOrNull() ?: 0,
+                        description = "",
+                        backdropUrl = dto.backdrop_path?.takeIf { it.isNotBlank() }
+                            ?.let { ServerConfig.resolveStorageUrl(it) }
+                    )
+
+                    Review(
+                        id = dto.review_id,
+                        movie = movie,
+                        rating = dto.rating ?: 0f,
+                        reviewText = dto.content,
+                        reviewDate = dto.watched_at ?: dto.created_at,
+                        dateLabel = "",
+                        // The liked review belongs to its author, not the viewer.
+                        userId = dto.user_id,
+                        userName = dto.display_name ?: dto.username.orEmpty(),
+                        userAvatar = dto.profile_photo.orEmpty(),
+                        authorIsOfficial = dto.is_official,
+                        movieId = dto.id,
+                        isLiked = dto.is_liked,
+                        isRewatch = dto.is_rewatched,
+                        isSpoiler = dto.is_spoiler,
+                        diaryId = dto.diary_id
+                    )
+                }
+                PagedSlice(
+                    items = items,
+                    page = response.pagination?.current_page ?: page,
+                    lastPage = response.pagination?.last_page ?: page
+                )
+            } else {
+                PagedSlice(emptyList(), page, page)
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            PagedSlice(emptyList(), page, page)
+        }
+    }
+
+    /**
+     * Public lists this user liked — the profile's "Liked → Lists" tab.
+     * Same row shape as the film's Lists screen, so the same row component is
+     * reused.
+     */
+    suspend fun getLikedListsPaged(userId: Int, page: Int): PagedSlice<FilmList> = withContext(Dispatchers.IO) {
+        try {
+            val response = apiService.getUserLikedLists(userId, page = page, perPage = PAGE_SIZE)
+            if (response.success && response.data != null) {
+                PagedSlice(
+                    items = response.data.map { it.toModel() },
+                    page = response.pagination?.current_page ?: page,
+                    lastPage = response.pagination?.last_page ?: page
+                )
+            } else {
+                PagedSlice(emptyList(), page, page)
+            }
         } catch (e: Exception) {
             e.printStackTrace()
             PagedSlice(emptyList(), page, page)

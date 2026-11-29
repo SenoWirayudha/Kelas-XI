@@ -8,6 +8,59 @@
     android:paddingHorizontal="16dp"
     android:paddingVertical="@dimen/list_row_padding_v">
 
+    <!-- Review author: only shown where the review belongs to someone else
+         (profile "Liked → Reviews"). Sits in the right-hand text column, the
+         same as title/content, so the avatar starts 16dp after the poster.
+         Hidden in My Reviews, where the poster and title keep their positions. -->
+    <LinearLayout
+        android:id="@+id/layout_author"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginBottom="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toEndOf="@id/card_poster"
+        app:layout_constraintTop_toTopOf="parent"
+        tools:visibility="visible">
+
+        <ImageView
+            android:id="@+id/iv_author_avatar"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Profil penulis review"
+            android:scaleType="centerCrop"
+            android:src="@drawable/ic_default_profile" />
+
+        <TextView
+            android:id="@+id/tv_author"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:background="?attr/selectableItemBackground"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:paddingVertical="2dp"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp"
+            tools:text="@username" />
+
+        <!-- Verified badge for official accounts, right after @username. -->
+        <ImageView
+            android:id="@+id/iv_author_badge"
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_marginStart="4dp"
+            android:contentDescription="Akun official"
+            android:src="@drawable/ic_verified"
+            android:visibility="gone"
+            app:tint="@color/accent_blue"
+            tools:visibility="visible" />
+    </LinearLayout>
+
     <!-- Movie Poster -->
     <androidx.cardview.widget.CardView
         android:id="@+id/card_poster"
@@ -42,7 +95,7 @@
         android:textStyle="bold"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toEndOf="@id/card_poster"
-        app:layout_constraintTop_toTopOf="@id/card_poster"
+        app:layout_constraintTop_toBottomOf="@id/layout_author"
         tools:text="Dune: Part Two" />
 
     <!-- Release Year with Stars and Like -->

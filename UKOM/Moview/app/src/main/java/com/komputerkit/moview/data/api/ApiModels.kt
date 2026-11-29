@@ -701,7 +701,14 @@ data class UserReviewDto(
     val content: String,
     val is_spoiler: Boolean,
     val created_at: String,
-    val diary_id: Int = 0
+    val diary_id: Int = 0,
+    // Author block: only sent by the "liked reviews" endpoint (whose reviews
+    // these are), so the row can show their avatar and @username.
+    val user_id: Int = 0,
+    val username: String? = null,
+    val display_name: String? = null,
+    val profile_photo: String? = null,
+    val is_official: Boolean = false
 )
 
 data class ReviewDetailDto(

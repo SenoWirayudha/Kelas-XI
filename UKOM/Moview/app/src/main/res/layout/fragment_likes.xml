@@ -33,7 +33,7 @@
             android:layout_weight="1"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
-            android:text="Liked Films"
+            android:text="Liked"
             android:textColor="@color/white"
             android:textSize="24sp"
             android:textStyle="bold" />
@@ -50,6 +50,24 @@
 
     </LinearLayout>
 
+    <!-- Tabs: Films (the grid that used to be the whole screen), Reviews and
+         Lists. Three equal full-width tabs (fixed mode), styled like the other
+         tab bars: accent indicator, same text colours and height. -->
+    <com.google.android.material.tabs.TabLayout
+        android:id="@+id/tab_layout"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:background="@color/dark_background"
+        app:layout_constraintTop_toBottomOf="@id/header"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:tabIndicatorColor="@color/accent_blue"
+        app:tabIndicatorHeight="3dp"
+        app:tabGravity="fill"
+        app:tabMode="fixed"
+        app:tabSelectedTextColor="@color/white"
+        app:tabTextColor="@color/text_secondary" />
+
     <!-- Movies Grid -->
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rv_likes"
@@ -59,9 +77,36 @@
         android:paddingTop="4dp"
         android:paddingBottom="80dp"
         android:clipToPadding="false"
-        app:layout_constraintTop_toBottomOf="@id/header"
+        app:layout_constraintTop_toBottomOf="@id/tab_layout"
         app:layout_constraintBottom_toBottomOf="parent"
         tools:listitem="@layout/item_film_grid" />
+
+    <!-- Liked reviews: same item padding as the My Reviews screen (the row
+         carries its own 16dp horizontal padding, so the list adds none). -->
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rv_liked_reviews"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="80dp"
+        android:clipToPadding="false"
+        android:visibility="gone"
+        app:layout_constraintTop_toBottomOf="@id/tab_layout"
+        app:layout_constraintBottom_toBottomOf="parent"
+        tools:listitem="@layout/item_review" />
+
+    <!-- Liked lists: same item padding as the film's Lists screen. -->
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rv_liked_lists"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="80dp"
+        android:clipToPadding="false"
+        android:visibility="gone"
+        app:layout_constraintTop_toBottomOf="@id/tab_layout"
+        app:layout_constraintBottom_toBottomOf="parent"
+        tools:listitem="@layout/item_film_list" />
 
     <!-- Loading Indicator -->
     <ProgressBar
@@ -69,7 +114,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:visibility="gone"
-        app:layout_constraintTop_toTopOf="@id/rv_likes"
+        app:layout_constraintTop_toBottomOf="@id/tab_layout"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
@@ -82,22 +127,26 @@
         android:orientation="vertical"
         android:gravity="center"
         android:visibility="gone"
-        app:layout_constraintTop_toTopOf="@id/rv_likes"
+        app:layout_constraintTop_toBottomOf="@id/tab_layout"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
 
         <TextView
+            android:id="@+id/tv_empty_title"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:gravity="center"
             android:text="No liked films yet"
             android:textColor="@color/text_secondary"
             android:textSize="16sp" />
 
         <TextView
+            android:id="@+id/tv_empty_subtitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
+            android:gravity="center"
             android:text="Start liking films to see them here"
             android:textColor="@color/text_secondary"
             android:textSize="14sp" />

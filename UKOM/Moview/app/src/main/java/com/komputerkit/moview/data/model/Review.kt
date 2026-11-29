@@ -22,5 +22,7 @@ data class Review(
     val hasTag: Boolean = false,
     val tag: String = "",
     val isSpoiler: Boolean = false,
-    val diaryId: Int = 0
+    val diaryId: Int = 0,
+    /** Author is an official account (verified badge next to @username). */
+    val authorIsOfficial: Boolean = false
 )

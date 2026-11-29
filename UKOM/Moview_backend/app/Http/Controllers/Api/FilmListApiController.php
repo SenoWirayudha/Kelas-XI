@@ -173,6 +173,78 @@ class FilmListApiController extends Controller
         ]);
     }
 
+    /**
+     * GET /users/{userId}/liked-lists - lists the user liked, newest like first.
+     *
+     * Same row shape as listsForMovie() so the app reuses the list row from the
+     * film's Lists screen. Only public lists from active (not banned) owners are
+     * returned, and a list the user owns is never in here (own likes are refused).
+     */
+    public function likedLists(Request $request, $userId)
+    {
+        $viewerId = (int) $userId;
+        $perPage = (int) $request->get('per_page', 20);
+        $perPage = $perPage > 0 ? min($perPage, 50) : 20;
+        $page = max(1, (int) $request->get('page', 1));
+
+        if ($viewerId <= 0) {
+            return response()->json([
+                'success' => true,
+                'data' => [],
+                'pagination' => [
+                    'current_page' => 1,
+                    'last_page' => 1,
+                    'per_page' => $perPage,
+                    'total' => 0,
+                ],
+            ]);
+        }
+
+        // Order by the moment the like happened, exactly like the Liked tab.
+        $likedAt = DB::table('film_list_likes')
+            ->select('created_at')
+            ->whereColumn('film_list_likes.film_list_id', 'film_lists.id')
+            ->where('film_list_likes.user_id', $viewerId)
+            ->limit(1);
+
+        $lists = FilmList::query()
+            // Columns first: withCount() appends its count subqueries via addSelect,
+            // so a later select('film_lists.*') would drop them.
+            ->select('film_lists.*')
+            ->withCount('items')
+            ->withCount('likes as like_count')
+            ->with('user.userProfile')
+            ->where('visibility', FilmList::VISIBILITY_PUBLIC)
+            ->where('user_id', '!=', $viewerId)
+            ->whereExists(function ($sub) use ($viewerId) {
+                $sub->select(DB::raw(1))
+                    ->from('film_list_likes')
+                    ->whereColumn('film_list_likes.film_list_id', 'film_lists.id')
+                    ->where('film_list_likes.user_id', $viewerId);
+            })
+            // A banned owner's lists disappear from every surface.
+            ->whereHas('user', fn ($q) => $q->where('status', 'active'))
+            ->selectSub($likedAt, 'liked_at')
+            ->orderByDesc('liked_at')
+            ->orderByDesc('film_lists.id')
+            ->paginate($perPage, ['*'], 'page', $page);
+
+        $covers = $this->coverLookup($lists->pluck('id')->all(), $viewerId);
+
+        return response()->json([
+            'success' => true,
+            'data' => $lists->getCollection()
+                ->map(fn (FilmList $list) => $this->formatList($list, $covers))
+                ->values(),
+            'pagination' => [
+                'current_page' => $lists->currentPage(),
+                'last_page' => $lists->lastPage(),
+                'per_page' => $lists->perPage(),
+                'total' => $lists->total(),
+            ],
+        ]);
+    }
+
     /** POST /users/{userId}/lists/{listId}/like - toggle the viewer's like. */
     public function toggleLike($userId, $listId)
     {

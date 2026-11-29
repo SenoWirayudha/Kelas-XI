@@ -438,7 +438,7 @@
     <fragment
         android:id="@+id/likesFragment"
         android:name="com.komputerkit.moview.ui.likes.LikesFragment"
-        android:label="Liked Films">
+        android:label="Liked">
         <argument
             android:name="userId"
             app:argType="integer"
@@ -467,6 +467,22 @@
         <action
             android:id="@+id/action_likes_to_posterBackdrop"
             app:destination="@id/posterBackdropFragment"
+            app:enterAnim="@anim/slide_in_right"
+            app:exitAnim="@anim/slide_out_left"
+            app:popEnterAnim="@anim/slide_in_left"
+            app:popExitAnim="@anim/slide_out_right" />
+        <!-- Liked → Lists: a liked list opens the list detail page. -->
+        <action
+            android:id="@+id/action_likes_to_listDetail"
+            app:destination="@id/listDetailFragment"
+            app:enterAnim="@anim/slide_in_right"
+            app:exitAnim="@anim/slide_out_left"
+            app:popEnterAnim="@anim/slide_in_left"
+            app:popExitAnim="@anim/slide_out_right" />
+        <!-- Liked → Lists: tapping the owner opens their profile. -->
+        <action
+            android:id="@+id/action_likes_to_profile"
+            app:destination="@id/navigation_profile"
             app:enterAnim="@anim/slide_in_right"
             app:exitAnim="@anim/slide_out_left"
             app:popEnterAnim="@anim/slide_in_left"

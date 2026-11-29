@@ -6,7 +6,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
+import com.komputerkit.moview.data.model.FilmList
 import com.komputerkit.moview.data.model.Movie
+import com.komputerkit.moview.data.model.Review
 import com.komputerkit.moview.data.repository.MovieRepository
 import com.komputerkit.moview.ui.common.DurationFilter
 import com.komputerkit.moview.ui.common.FilterSheetDialog
@@ -266,4 +268,150 @@ class LikesViewModel(application: Application) : AndroidViewModel(application) {
     fun supportsPopularitySort(): Boolean = allLikes.any { it.popularity != null }
     fun availableProductionHouses(): List<String> =
         allLikes.flatMap { it.productionCompanies }.distinct().sorted()
+
+    // ---- Liked reviews / lists (the other two tabs on this screen) --------
+
+    private val _likedReviews = MutableLiveData<List<Review>>(emptyList())
+    val likedReviews: LiveData<List<Review>> = _likedReviews
+
+    private val _likedLists = MutableLiveData<List<FilmList>>(emptyList())
+    val likedLists: LiveData<List<FilmList>> = _likedLists
+
+    private val _isLoadingReviews = MutableLiveData(false)
+    val isLoadingReviews: LiveData<Boolean> = _isLoadingReviews
+
+    private val _isLoadingMoreReviews = MutableLiveData(false)
+    val isLoadingMoreReviews: LiveData<Boolean> = _isLoadingMoreReviews
+
+    private val _isLoadingLists = MutableLiveData(false)
+    val isLoadingLists: LiveData<Boolean> = _isLoadingLists
+
+    private val _isLoadingMoreLists = MutableLiveData(false)
+    val isLoadingMoreLists: LiveData<Boolean> = _isLoadingMoreLists
+
+    private var reviewsPage = 1
+    private var reviewsLastPage = 1
+    private var listsPage = 1
+    private var listsLastPage = 1
+
+    private var reviewsLoadedKey: String? = null
+    private var listsLoadedKey: String? = null
+    private var reviewsJob: Job? = null
+    private var reviewsMoreJob: Job? = null
+    private var listsJob: Job? = null
+    private var listsMoreJob: Job? = null
+
+    /** First page of the "Liked → Reviews" tab. No-op once that page is loaded. */
+    fun loadLikedReviews(userId: Int, force: Boolean = false) {
+        if (userId == 0) {
+            _likedReviews.value = emptyList()
+            return
+        }
+        val key = "liked-reviews|$userId"
+        if (!force && key == reviewsLoadedKey) return
+        if (reviewsJob?.isActive == true) return
+
+        reviewsMoreJob?.cancel()
+        reviewsJob = viewModelScope.launch {
+            _isLoadingReviews.value = true
+            try {
+                val slice = repository.getLikedReviewsPaged(userId, 1)
+                reviewsPage = slice.page
+                reviewsLastPage = slice.lastPage
+                _likedReviews.postValue(slice.items)
+                reviewsLoadedKey = key
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e.printStackTrace()
+                _likedReviews.postValue(emptyList())
+            } finally {
+                if (isActive) _isLoadingReviews.postValue(false)
+            }
+        }
+    }
+
+    fun loadMoreLikedReviews(userId: Int) {
+        if (userId == 0) return
+        if (reviewsJob?.isActive == true || reviewsMoreJob?.isActive == true) return
+        if (_isLoadingMoreReviews.value == true) return
+        if (reviewsPage >= reviewsLastPage) return
+
+        reviewsMoreJob = viewModelScope.launch {
+            _isLoadingMoreReviews.postValue(true)
+            try {
+                val slice = repository.getLikedReviewsPaged(userId, reviewsPage + 1)
+                if (slice.items.isEmpty()) {
+                    reviewsLastPage = reviewsPage
+                    return@launch
+                }
+                reviewsPage = slice.page
+                reviewsLastPage = slice.lastPage
+                _likedReviews.postValue(_likedReviews.value.orEmpty() + slice.items)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e.printStackTrace()
+            } finally {
+                if (isActive) _isLoadingMoreReviews.postValue(false)
+            }
+        }
+    }
+
+    /** First page of the "Liked → Lists" tab. No-op once that page is loaded. */
+    fun loadLikedLists(userId: Int, force: Boolean = false) {
+        if (userId == 0) {
+            _likedLists.value = emptyList()
+            return
+        }
+        val key = "liked-lists|$userId"
+        if (!force && key == listsLoadedKey) return
+        if (listsJob?.isActive == true) return
+
+        listsMoreJob?.cancel()
+        listsJob = viewModelScope.launch {
+            _isLoadingLists.value = true
+            try {
+                val slice = repository.getLikedListsPaged(userId, 1)
+                listsPage = slice.page
+                listsLastPage = slice.lastPage
+                _likedLists.postValue(slice.items)
+                listsLoadedKey = key
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e.printStackTrace()
+                _likedLists.postValue(emptyList())
+            } finally {
+                if (isActive) _isLoadingLists.postValue(false)
+            }
+        }
+    }
+
+    fun loadMoreLikedLists(userId: Int) {
+        if (userId == 0) return
+        if (listsJob?.isActive == true || listsMoreJob?.isActive == true) return
+        if (_isLoadingMoreLists.value == true) return
+        if (listsPage >= listsLastPage) return
+
+        listsMoreJob = viewModelScope.launch {
+            _isLoadingMoreLists.postValue(true)
+            try {
+                val slice = repository.getLikedListsPaged(userId, listsPage + 1)
+                if (slice.items.isEmpty()) {
+                    listsLastPage = listsPage
+                    return@launch
+                }
+                listsPage = slice.page
+                listsLastPage = slice.lastPage
+                _likedLists.postValue(_likedLists.value.orEmpty() + slice.items)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e.printStackTrace()
+            } finally {
+                if (isActive) _isLoadingMoreLists.postValue(false)
+            }
+        }
+    }
 }

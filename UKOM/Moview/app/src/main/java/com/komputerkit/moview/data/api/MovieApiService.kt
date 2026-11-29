@@ -281,6 +281,22 @@ interface MovieApiService {
         @Query("page") page: Int? = null,
         @Query("per_page") perPage: Int? = null
     ): ApiResponse<List<UserFilmDto>>
+
+    /** Profile "Liked → Reviews": other people's reviews this user liked. */
+    @GET("users/{userId}/liked-reviews")
+    suspend fun getUserLikedReviews(
+        @Path("userId") userId: Int,
+        @Query("page") page: Int? = null,
+        @Query("per_page") perPage: Int? = null
+    ): ApiResponse<List<UserReviewDto>>
+
+    /** Profile "Liked → Lists": public lists this user liked. */
+    @GET("users/{userId}/liked-lists")
+    suspend fun getUserLikedLists(
+        @Path("userId") userId: Int,
+        @Query("page") page: Int? = null,
+        @Query("per_page") perPage: Int? = null
+    ): ApiResponse<List<FilmListDto>>
     
     @GET("events")
     suspend fun getEvents(): ApiResponse<List<EventDto>>

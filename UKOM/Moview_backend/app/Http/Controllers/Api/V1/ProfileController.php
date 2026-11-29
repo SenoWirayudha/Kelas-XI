@@ -229,10 +229,35 @@ class ProfileController extends Controller
         }
 
         try {
-            // Count likes
-            $likesCount = DB::table('movie_likes')
-                ->where('user_id', $userId)
+            // Likes = everything the profile's "Liked" screen lists: films,
+            // reviews and lists. Hidden/removed content is excluded (unpublished
+            // films, reviews that moderation removed, lists by banned accounts),
+            // so the number always matches what the three tabs show.
+            $likedFilms = DB::table('movie_likes')
+                ->join('movies', 'movie_likes.film_id', '=', 'movies.id')
+                ->where('movie_likes.user_id', $userId)
+                ->where('movies.status', 'published')
                 ->count();
+
+            $likedReviews = DB::table('review_likes')
+                ->join('reviews', 'review_likes.review_id', '=', 'reviews.id')
+                ->join('users', 'reviews.user_id', '=', 'users.id')
+                ->where('review_likes.user_id', $userId)
+                ->where('reviews.user_id', '!=', $userId)
+                ->where('reviews.status', 'published')
+                ->where('users.status', 'active')
+                ->count();
+
+            $likedLists = DB::table('film_list_likes')
+                ->join('film_lists', 'film_list_likes.film_list_id', '=', 'film_lists.id')
+                ->join('users', 'film_lists.user_id', '=', 'users.id')
+                ->where('film_list_likes.user_id', $userId)
+                ->where('film_lists.user_id', '!=', $userId)
+                ->where('film_lists.visibility', 'public')
+                ->where('users.status', 'active')
+                ->count();
+
+            $likesCount = $likedFilms + $likedReviews + $likedLists;
         } catch (\Exception $e) {
             $likesCount = 0;
         }
