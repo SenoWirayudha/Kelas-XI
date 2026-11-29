@@ -143,7 +143,41 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                     
                     // Set profile photo URL, use default drawable if null
                     _profilePhotoUrl.postValue(profileData.profile.profile_photo_url)
-                    _backdropUrl.postValue(profileData.profile.backdrop_url)
+
+                    // Same single rule as the Edit Profile header: a stored
+                    // custom backdrop wins, otherwise favorite #1's default.
+                    // Nothing derived is ever stored, so a reorder is enough to
+                    // change the backdrop while no custom image is set.
+                    val backdropSlots = profileData.favorites
+                        .sortedBy { it.position }
+                        .mapIndexed { index, fav ->
+                            FavoriteSlot(
+                                index,
+                                Movie(
+                                    id = fav.id,
+                                    title = fav.title,
+                                    posterUrl = fav.poster_path ?: "",
+                                    backdropUrl = fav.backdrop_path ?: "",
+                                    averageRating = 0f,
+                                    genre = "",
+                                    releaseYear = fav.year,
+                                    description = ""
+                                )
+                            )
+                        }
+                    val effectiveBackdrop = if (profileData.profile.backdrop_enabled) {
+                        // The stored custom image belongs to the film stored at
+                        // favorite #1 (the backend drops it when that film moves).
+                        val top1FilmId = backdropSlots.firstOrNull { it.movie != null }?.movie?.id
+                        ProfileBackdropResolver.resolve(
+                            profileData.profile.custom_backdrop_url,
+                            top1FilmId,
+                            backdropSlots
+                        ) ?: profileData.profile.backdrop_url
+                    } else {
+                        null
+                    }
+                    _backdropUrl.postValue(effectiveBackdrop)
                     
                     // Favorites need one "has review?" lookup per film. Run them
                     // in parallel with the diary request instead of one-after-another,

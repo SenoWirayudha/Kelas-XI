@@ -20,9 +20,19 @@ data class EditProfileUiState(
     val location: String = "",
     val socialLink: String = "",
     val backdropEnabled: Boolean = false,
+    /** Effective backdrop preview only. Derived with [ProfileBackdropResolver]. */
     val backdropUrl: String? = null,
-    /** User-chosen custom backdrop (takes priority over favorite #1's default). */
+    /**
+     * User-chosen custom backdrop. MUST stay null unless the user explicitly
+     * picked a backdrop, so it can never override favorite #1 by accident.
+     */
     val customBackdropUrl: String? = null,
+    /**
+     * Film that was favorite #1 when [customBackdropUrl] was chosen. The custom
+     * image only applies while that film is still #1, so moving another film to
+     * position 1 falls back to the new #1's default backdrop.
+     */
+    val customBackdropFilmId: Int? = null,
     val profilePhotoUrl: String? = null,
     // Read-only account info (Setting tab).
     val email: String? = null,
@@ -88,28 +98,36 @@ class EditProfileViewModel(application: Application) : AndroidViewModel(applicat
                     slot.copy(movie = listOf(movie).applyCustomMedia(mapOf(movie.id to entry)).first())
                 } else favoriteSlots
 
+                val loadedCustomBackdrop = profileResponse.profile.custom_backdrop_url
+                    ?.takeIf { it.isNotBlank() }
+                    ?: profileResponse.profile.backdrop_url
+                        ?.takeIf { profileResponse.profile.backdrop_is_custom && it.isNotBlank() }
+
+                // The stored custom image belongs to the film that sits at #1 in
+                // the saved data: the backend drops the custom as soon as that
+                // film leaves position 1.
+                val loadedTop1FilmId = resolvedSlots
+                    .firstOrNull { it.movie != null }?.movie?.id
+
                 _uiState.value = EditProfileUiState(
                     username = profileResponse.user.username,
                     bio = profileResponse.profile.bio,
                     location = profileResponse.profile.location,
                     socialLink = profileResponse.profile.social_link ?: "",
                     backdropEnabled = profileResponse.profile.backdrop_enabled,
-                    backdropUrl = profileResponse.profile.backdrop_url,
-                    // Load the saved custom image into the draft. Legacy rows
-                    // (flag missing) are detected by comparing it with the
-                    // default of favorite #1.
-                    customBackdropUrl = ProfileBackdropResolver.detectCustom(
-                        savedBackdropUrl = profileResponse.profile.backdrop_url,
-                        favoriteSlots = resolvedSlots,
-                        isCustomFlag = profileResponse.profile.backdrop_is_custom
-                    ),
+                    // Load ONLY the custom value into the draft (null when the
+                    // user never picked one), so the header keeps following
+                    // favorite #1. `backdrop_is_custom` + `backdrop_url` is the
+                    // fallback for an older backend that has no field yet.
+                    customBackdropUrl = loadedCustomBackdrop,
+                    customBackdropFilmId = if (loadedCustomBackdrop != null) loadedTop1FilmId else null,
                     profilePhotoUrl = profileResponse.profile.profile_photo_url,
                     email = profileResponse.user.email,
                     joinedAt = profileResponse.user.joined_at,
                     authProvider = profileResponse.user.auth_provider,
                     favoriteSlots = resolvedSlots,
                     isLoading = false
-                )
+                ).withDerivedBackdrop()
             } catch (e: Exception) {
                 e.printStackTrace()
                 _uiState.value = _uiState.value.copy(isLoading = false)
@@ -117,13 +135,37 @@ class EditProfileViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
     
+    /** Recompute the preview from the single backdrop rule. */
+    private fun EditProfileUiState.withDerivedBackdrop(): EditProfileUiState = copy(
+        backdropUrl = if (backdropEnabled) {
+            ProfileBackdropResolver.resolve(customBackdropUrl, customBackdropFilmId, favoriteSlots)
+        } else {
+            null
+        }
+    )
+
+    /** Film currently at favorite #1 in the draft order. */
+    private fun EditProfileUiState.draftTop1FilmId(): Int? =
+        favoriteSlots.firstOrNull { it.movie != null }?.movie?.id
+
+    /**
+     * True when a custom backdrop is stored in the draft AND the film it was
+     * chosen for is still favorite #1 (so the backend may keep it).
+     */
+    private fun EditProfileUiState.customBackdropStillApplies(): Boolean =
+        customBackdropUrl != null &&
+            customBackdropFilmId != null &&
+            customBackdropFilmId == draftTop1FilmId()
+
     fun addFavoriteMovie(index: Int, movie: Movie) {
         if (index !in 0..3) return
         
         val updatedSlots = _uiState.value.favoriteSlots.toMutableList()
         updatedSlots[index] = FavoriteSlot(index, movie)
         
-        _uiState.value = _uiState.value.copy(favoriteSlots = updatedSlots)
+        _uiState.value = _uiState.value
+            .copy(favoriteSlots = updatedSlots)
+            .withDerivedBackdrop()
     }
     
     fun addFavoriteMovieById(index: Int, movieId: Int) {
@@ -140,22 +182,15 @@ class EditProfileViewModel(application: Application) : AndroidViewModel(applicat
                     // Add movie to favorites with full details (poster, backdrop, etc)
                     addFavoriteMovie(index, movieDetail)
                     
-                    // Check if this is the first favorite
-                    val updatedSlots = _uiState.value.favoriteSlots
-                    val favoriteCount = updatedSlots.count { it.movie != null }
-                    val isFirstFavorite = favoriteCount == 1
-                    
-                    // If this is the first favorite, auto-enable backdrop and set URL
-                    if (isFirstFavorite && !movieDetail.backdropUrl.isNullOrEmpty()) {
-                        _uiState.value = _uiState.value.copy(
-                            backdropUrl = movieDetail.backdropUrl,
-                            backdropEnabled = true  // Auto-enable backdrop
-                        )
-                    } else if (index == 0 && !movieDetail.backdropUrl.isNullOrEmpty()) {
-                        // If updating position 1 (first slot), update backdrop URL
-                        _uiState.value = _uiState.value.copy(
-                            backdropUrl = movieDetail.backdropUrl
-                        )
+                    // Auto-enable the backdrop switch for the first favorite.
+                    // The URL itself is never stored as custom: the preview is
+                    // derived from favorite #1 unless the user picked a custom.
+                    if (_uiState.value.favoriteSlots.count { it.movie != null } == 1 &&
+                        !movieDetail.backdropUrl.isNullOrEmpty()
+                    ) {
+                        _uiState.value = _uiState.value
+                            .copy(backdropEnabled = true)
+                            .withDerivedBackdrop()
                     }
                 } else {
                     // Fallback to placeholder if API fails
@@ -182,7 +217,9 @@ class EditProfileViewModel(application: Application) : AndroidViewModel(applicat
     /** Commit a drag-reordered Top 4 (movies packed left, empty "+" right).
      *  Persisted with the rest of the profile on Save Changes. */
     fun setFavoriteOrder(slots: List<FavoriteSlot>) {
-        _uiState.value = _uiState.value.copy(favoriteSlots = slots)
+        _uiState.value = _uiState.value
+            .copy(favoriteSlots = slots)
+            .withDerivedBackdrop()
     }
 
     fun removeFavoriteMovie(index: Int) {
@@ -191,18 +228,14 @@ class EditProfileViewModel(application: Application) : AndroidViewModel(applicat
         val updatedSlots = _uiState.value.favoriteSlots.toMutableList()
         updatedSlots[index] = FavoriteSlot(index, null)
         
-        // Check if there are any favorites left
+        // Check if there are any favorites left. Only the switch is forced off
+        // when the list is empty; the custom backdrop is never dropped here.
         val hasFavoritesLeft = updatedSlots.any { it.movie != null }
-        
-        // If no favorites left, clear backdrop
-        val updatedBackdropUrl = if (hasFavoritesLeft) _uiState.value.backdropUrl else null
-        val updatedBackdropEnabled = if (hasFavoritesLeft) _uiState.value.backdropEnabled else false
         
         _uiState.value = _uiState.value.copy(
             favoriteSlots = updatedSlots,
-            backdropUrl = updatedBackdropUrl,
-            backdropEnabled = updatedBackdropEnabled
-        )
+            backdropEnabled = if (hasFavoritesLeft) _uiState.value.backdropEnabled else false
+        ).withDerivedBackdrop()
     }
     
     fun updateUsername(username: String) {
@@ -222,7 +255,9 @@ class EditProfileViewModel(application: Application) : AndroidViewModel(applicat
     }
     
     fun updateBackdropEnabled(enabled: Boolean) {
-        _uiState.value = _uiState.value.copy(backdropEnabled = enabled)
+        _uiState.value = _uiState.value
+            .copy(backdropEnabled = enabled)
+            .withDerivedBackdrop()
     }
     
     suspend fun saveProfile(): Boolean {
@@ -236,21 +271,27 @@ class EditProfileViewModel(application: Application) : AndroidViewModel(applicat
             //    favorite #1 whenever favorites are written, so the new order
             //    must land before the profile request re-derives it.
             val favoriteIds = state.favoriteSlots.map { it.movie?.id }
+
             val favoritesSaved = repository.updateUserFavorites(
                 userId,
                 UpdateFavoritesRequest(favorites = favoriteIds)
             )
             if (!favoritesSaved) return false
 
-            // 2. Profile fields (username, bio, location, social_link,
-            //    backdrop_enabled). The backend recomputes backdrop_path from
-            //    favorite #1 again at the end of this request.
+            // 2. Profile fields, plus the custom backdrop state. A custom image
+            //    is bound to the film that was favorite #1 when it was picked: it
+            //    is sent back while that film is still #1, and explicitly cleared
+            //    when another film took its place.
+            val customApplies = state.customBackdropStillApplies()
+            val clearCustomBackdrop = state.customBackdropUrl != null && !customApplies
             val profileRequest = UpdateProfileRequest(
                 username = state.username,
                 bio = state.bio,
                 location = state.location,
                 backdrop_enabled = state.backdropEnabled,
-                social_link = state.socialLink
+                social_link = state.socialLink,
+                backdrop_path = if (customApplies) state.customBackdropUrl else null,
+                backdrop_clear = clearCustomBackdrop
             )
             val profileResponse = repository.updateUserProfile(userId, profileRequest)
 
@@ -263,19 +304,19 @@ class EditProfileViewModel(application: Application) : AndroidViewModel(applicat
                 }
             }
 
-            // Do NOT send the backdrop URL from here. It is the value captured
-            // when the screen loaded (old favorite #1) and used to overwrite the
-            // backdrop the backend had just derived from the reordered list.
+            // The custom image is now persisted (or cleared) by the server, so
+            // the draft drops it once it no longer belongs to favorite #1.
+            if (profileResponse?.success == true && clearCustomBackdrop) {
+                _uiState.value = _uiState.value.copy(
+                    customBackdropUrl = null,
+                    customBackdropFilmId = null
+                )
+            }
 
             // Keep the local preview in sync with the effective backdrop:
-            // a custom choice survives the save; without one, favorite #1 wins.
-            val effectiveBackdrop = ProfileBackdropResolver.resolve(
-                state.customBackdropUrl,
-                state.favoriteSlots
-            )
-            _uiState.value = _uiState.value.copy(
-                backdropUrl = if (state.backdropEnabled) effectiveBackdrop else null
-            )
+            // a still-valid custom choice survives the save; otherwise the
+            // default of favorite #1 wins.
+            _uiState.value = _uiState.value.withDerivedBackdrop()
 
             // Update SharedPreferences username
             prefs.edit().putString("username", state.username).apply()
@@ -347,13 +388,15 @@ class EditProfileViewModel(application: Application) : AndroidViewModel(applicat
             try {
                 val success = repository.updateUserBackdrop(userId, backdropPath)
                 if (success) {
-                    // Persisted by the server as the custom backdrop; the draft
-                    // state keeps it so reordering favorites cannot replace it.
+                    // Persisted by the server as the custom backdrop (the only
+                    // writer of that field). The draft binds it to the film that
+                    // is favorite #1 right now, so moving another film to #1
+                    // afterwards falls back to that film's default.
                     _uiState.value = _uiState.value.copy(
-                        backdropUrl = backdropPath,
                         customBackdropUrl = backdropPath,
+                        customBackdropFilmId = _uiState.value.draftTop1FilmId(),
                         backdropEnabled = true
-                    )
+                    ).withDerivedBackdrop()
                     // Don't reload profile here to avoid overriding unsaved favorites
                 }
             } catch (e: Exception) {

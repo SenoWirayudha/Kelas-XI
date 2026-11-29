@@ -564,7 +564,9 @@ data class ProfileInfoDto(
     val profile_photo_url: String?,
     val backdrop_url: String?,
     val backdrop_enabled: Boolean = false,
-    /** True when backdrop_url is a user-chosen custom image. */
+    /** The custom backdrop exactly as stored; null when the user never picked one. */
+    val custom_backdrop_url: String? = null,
+    /** True when the user explicitly chose the backdrop above. */
     val backdrop_is_custom: Boolean = false,
     val bio: String,
     val location: String,
@@ -784,7 +786,17 @@ data class UpdateProfileRequest(
     val bio: String,
     val location: String,
     val backdrop_enabled: Boolean,
-    val social_link: String? = null
+    val social_link: String? = null,
+    /**
+     * Custom backdrop to keep. Only sent while the film it was chosen for is
+     * still favorite #1; null when there is nothing to keep.
+     */
+    val backdrop_path: String? = null,
+    /**
+     * Explicit instruction to drop the stored custom backdrop (the user moved a
+     * different film to position 1). The backend must not guess on its own.
+     */
+    val backdrop_clear: Boolean = false
 )
 
 data class UpdateBackdropRequest(

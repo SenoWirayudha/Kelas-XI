@@ -338,11 +338,13 @@ class EditProfileFragment : Fragment() {
                 isBackdropEnabled = state.backdropEnabled
                 binding.switchBackdrop.isChecked = state.backdropEnabled
                 
-                // Single rule (same helper as the save preview): a custom
-                // backdrop always wins; otherwise favorite #1's default, which
-                // follows drag reordering.
+                // Single rule (same helper as the save preview): the custom
+                // backdrop applies only while the film it belongs to is still
+                // favorite #1; otherwise favorite #1's default, which follows
+                // drag reordering.
                 currentBackdropUrl = ProfileBackdropResolver.resolve(
                     state.customBackdropUrl,
+                    state.customBackdropFilmId,
                     state.favoriteSlots
                 )
                 
