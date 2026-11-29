@@ -1488,7 +1488,11 @@ class MovieApiController extends Controller
         $query = Movie::with([
                 'movieServices' => fn($movieServiceQuery) => $movieServiceQuery
                     ->whereHas('service', fn($serviceQuery) => $serviceQuery->where('type', 'theatrical')),
-                'schedules:id,movie_id',
+                // Regular schedules only: a festival session must not make the
+                // film look like it already has regular showtimes.
+                'schedules' => fn($scheduleQuery) => $scheduleQuery
+                    ->whereNull('event_id')
+                    ->select('id', 'movie_id'),
                 'genres:id,name',
             ])
             ->where('status', 'published')
@@ -1501,8 +1505,11 @@ class MovieApiController extends Controller
                             ->orWhere('is_coming_soon', 1);
                     });
             })
-            ->whereDoesntHave('schedules')
-            ->notFestivalOnly()
+            // Festival screenings never make a film "already playing": only a
+            // regular (non-festival) schedule does. Before this, any festival
+            // schedule hid the film from Upcoming Theaters for good.
+            ->whereDoesntHave('schedules', fn($scheduleQuery) => $scheduleQuery
+                ->whereNull('event_id'))
             ->orderByDesc('id');
 
         if ((int) $limit > 0) {
