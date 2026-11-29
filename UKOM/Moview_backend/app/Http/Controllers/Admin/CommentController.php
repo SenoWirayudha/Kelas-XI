@@ -79,27 +79,48 @@ class CommentController extends Controller
             ->orderBy('updated_at', 'desc')
             ->limit(10)
             ->get();
+
+        // Get recent flagged film-list comments (last 10). Same treatment as
+        // review comments: the model selects every column, so a pending
+        // report_reason migration cannot break this dropdown.
+        $flaggedListComments = \App\Models\FilmListComment::with(['user', 'list'])
+            ->where('status', 'flagged')
+            ->orderBy('updated_at', 'desc')
+            ->limit(10)
+            ->get();
             
         // Get recent flagged reviews (last 10)
+        // The report columns are only selected once their migration has run, so
+        // the notification dropdown never 500s on a pending migration.
+        $reviewSelect = ['reviews.id', 'reviews.content'];
+        if (\App\Support\ReportColumns::exist('reviews')) {
+            $reviewSelect[] = 'reviews.report_reason';
+            $reviewSelect[] = 'reviews.report_detail';
+        }
+        $reviewSelect = array_merge($reviewSelect, [
+            'reviews.updated_at',
+            'user_profiles.display_name',
+            'users.username',
+            'movies.title as movie_title',
+        ]);
+
         $flaggedReviews = DB::table('reviews')
             ->join('users', 'reviews.user_id', '=', 'users.id')
             ->leftJoin('user_profiles', 'users.id', '=', 'user_profiles.user_id')
             ->join('movies', 'reviews.film_id', '=', 'movies.id')
             ->where('reviews.status', 'flagged')
-            ->select(
-                'reviews.id',
-                'reviews.content',
-                'reviews.updated_at',
-                'user_profiles.display_name',
-                'users.username',
-                'movies.title as movie_title'
-            )
+            ->select($reviewSelect)
             ->orderBy('reviews.updated_at', 'desc')
             ->limit(10)
             ->get();
             
-        $flaggedCount = $flaggedComments->count() + $flaggedReviews->count();
-        
-        return view('admin.partials.notifications', compact('flaggedComments', 'flaggedReviews', 'flaggedCount'));
+        $flaggedCount = $flaggedComments->count() + $flaggedReviews->count() + $flaggedListComments->count();
+
+        return view('admin.partials.notifications', compact(
+            'flaggedComments',
+            'flaggedReviews',
+            'flaggedListComments',
+            'flaggedCount'
+        ));
     }
 }

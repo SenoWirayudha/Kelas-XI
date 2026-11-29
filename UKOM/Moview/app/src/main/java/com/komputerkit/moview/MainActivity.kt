@@ -734,6 +734,9 @@ class MainActivity : AppCompatActivity() {
         if (count > 0) {
             val badge = binding.bottomNavigation.getOrCreateBadge(R.id.navigation_notification)
             badge.number = count
+            // Same colour as the active like button/icon, so an unread
+            // notification reads like the rest of the app's "active" accents.
+            badge.backgroundColor = androidx.core.content.ContextCompat.getColor(this, R.color.pink_like)
             badge.isVisible = true
         } else {
             binding.bottomNavigation.removeBadge(R.id.navigation_notification)

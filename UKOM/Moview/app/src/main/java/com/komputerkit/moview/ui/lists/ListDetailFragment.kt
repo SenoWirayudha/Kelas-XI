@@ -493,8 +493,8 @@ class ListDetailFragment : Fragment() {
                 override fun addComment(commentHtml: String) = viewModel.addComment(listId, commentHtml)
                 override fun deleteComment(commentId: Int) =
                     viewModel.deleteComment(listId, commentId)
-                override fun flagComment(commentId: Int) =
-                    viewModel.flagComment(listId, commentId)
+                override fun flagComment(commentId: Int, reason: String?, detail: String?) =
+                    viewModel.flagComment(listId, commentId, reason, detail)
             },
             onProfileClick = { userId ->
                 findNavController().navigate(

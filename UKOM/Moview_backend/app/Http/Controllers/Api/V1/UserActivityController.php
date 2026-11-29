@@ -27,6 +27,24 @@ class UserActivityController extends Controller
             ->all();
     }
 
+    /**
+     * Report payload from the app's shared report sheet: the reason code plus
+     * the optional free-text detail. Values are trimmed and length-capped so a
+     * client can never break the column.
+     *
+     * @return array{0: ?string, 1: ?string}
+     */
+    private function reportPayload(Request $request): array
+    {
+        $reason = trim((string) $request->input('reason', ''));
+        $detail = trim((string) $request->input('detail', ''));
+
+        return [
+            $reason !== '' ? mb_substr($reason, 0, 50) : null,
+            $detail !== '' ? mb_substr($detail, 0, 300) : null,
+        ];
+    }
+
     private function getMovieFilterMetadata(int $movieId): array    {
         $genres = DB::table('movie_genres')
             ->join('genres', 'movie_genres.genre_id', '=', 'genres.id')
@@ -2037,6 +2055,9 @@ class UserActivityController extends Controller
     public function flagReview(Request $request, $userId, $reviewId)
     {
         try {
+            // Reason picked in the app's report sheet + optional detail.
+            [$reportReason, $reportDetail] = $this->reportPayload($request);
+
             // Check if review exists
             $review = DB::table('reviews')
                 ->where('id', $reviewId)
@@ -2057,10 +2078,18 @@ class UserActivityController extends Controller
                 ], 403);
             }
             
-            // Update review status to flagged
+            // Update review status to flagged. The reason is only overwritten
+            // when this request actually carries one, so an older client (or a
+            // second report without reasons) cannot erase the first report.
+            $flagData = ['status' => 'flagged'];
+            if (\App\Support\ReportColumns::exist('reviews')
+                && ($reportReason !== null || $reportDetail !== null)) {
+                $flagData['report_reason'] = $reportReason;
+                $flagData['report_detail'] = $reportDetail;
+            }
             DB::table('reviews')
                 ->where('id', $reviewId)
-                ->update(['status' => 'flagged']);
+                ->update($flagData);
             
             return response()->json([
                 'success' => true,
@@ -2310,9 +2339,12 @@ class UserActivityController extends Controller
     /**
      * Flag a comment as inappropriate
      */
-    public function flagReviewComment($userId, $commentId)
+    public function flagReviewComment(Request $request, $userId, $commentId)
     {
         try {
+            // Reason picked in the app's report sheet + optional detail.
+            [$reportReason, $reportDetail] = $this->reportPayload($request);
+
             // Check if comment exists
             $comment = DB::table('review_comments')
                 ->where('id', $commentId)
@@ -2333,10 +2365,17 @@ class UserActivityController extends Controller
                 ], 400);
             }
             
-            // Mark comment as flagged
+            // Mark comment as flagged and keep the report reason for the admin.
+            // An empty reason never erases a reason that is already stored.
+            $flagData = ['status' => 'flagged', 'updated_at' => now()];
+            if (\App\Support\ReportColumns::exist('review_comments')
+                && ($reportReason !== null || $reportDetail !== null)) {
+                $flagData['report_reason'] = $reportReason;
+                $flagData['report_detail'] = $reportDetail;
+            }
             DB::table('review_comments')
                 ->where('id', $commentId)
-                ->update(['status' => 'flagged', 'updated_at' => now()]);
+                ->update($flagData);
             
             // Create notification for admin
             // You can implement admin notification logic here

@@ -402,11 +402,11 @@ class ReviewDetailViewModel(application: Application) : AndroidViewModel(applica
         }
     }
     
-    fun flagComment(commentId: Int) {
+    fun flagComment(commentId: Int, reason: String? = null, detail: String? = null) {
         val userId = prefs.getInt("userId", 0)
         viewModelScope.launch {
             try {
-                val success = repository.flagReviewComment(userId, commentId)
+                val success = repository.flagReviewComment(userId, commentId, reason, detail)
                 if (success) {
                     // Auto-refresh comments from server to ensure sync
                     refreshComments()
@@ -446,11 +446,11 @@ class ReviewDetailViewModel(application: Application) : AndroidViewModel(applica
     private val _flagStatus = MutableLiveData<Boolean>()
     val flagStatus: LiveData<Boolean> = _flagStatus
     
-    fun flagReview(reviewId: Int) {
+    fun flagReview(reviewId: Int, reason: String? = null, detail: String? = null) {
         val userId = prefs.getInt("userId", 0)
         viewModelScope.launch {
             try {
-                val success = repository.flagReview(userId, reviewId)
+                val success = repository.flagReview(userId, reviewId, reason, detail)
                 _flagStatus.postValue(success)
             } catch (e: Exception) {
                 android.util.Log.e("ReviewDetailViewModel", "Error flagging review: ${e.message}", e)

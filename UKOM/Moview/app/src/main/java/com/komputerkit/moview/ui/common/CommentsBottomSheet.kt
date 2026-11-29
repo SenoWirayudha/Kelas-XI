@@ -51,7 +51,9 @@ class CommentsBottomSheet(
         /** Posts the HTML text; the source adds its own parent when replying. */
         fun addComment(commentHtml: String)
         fun deleteComment(commentId: Int)
-        fun flagComment(commentId: Int)
+
+        /** Reports a comment with the reason picked in the shared report sheet. */
+        fun flagComment(commentId: Int, reason: String? = null, detail: String? = null)
     }
 
     private var dialog: BottomSheetDialog? = null
@@ -118,7 +120,7 @@ class CommentsBottomSheet(
                 showAddCommentSheet()
             },
             onDeleteClick = { comment -> showDeleteCommentDialog(comment) },
-            onFlagClick = { comment -> showFlagCommentDialog(comment) }
+            onFlagClick = { comment -> showReportSheet(comment) }
         )
 
         sheet.rvComments.apply {
@@ -259,14 +261,10 @@ class CommentsBottomSheet(
         }
     }
 
-    private fun showFlagCommentDialog(comment: Comment) {
-        AppBottomSheet.confirm(
-            context = fragment.requireContext(),
-            title = "Report Comment",
-            message = "Report this comment as inappropriate?",
-            confirmText = "Report"
-        ) {
-            source.flagComment(comment.id)
+    /** Same shared report sheet as the review itself (reasons + optional detail). */
+    private fun showReportSheet(comment: Comment) {
+        ReportBottomSheet.show(fragment, "Report Comment") { reason, detail ->
+            source.flagComment(comment.id, reason, detail)
             fragment.showSnackbar("Comment reported", SnackbarType.SUCCESS)
         }
     }

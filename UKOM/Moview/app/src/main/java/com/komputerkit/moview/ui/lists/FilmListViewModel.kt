@@ -602,10 +602,15 @@ class FilmListViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun flagComment(listId: Int, commentId: Int) {
+    fun flagComment(listId: Int, commentId: Int, reason: String? = null, detail: String? = null) {
         viewModelScope.launch {
             try {
-                api.flagListComment(currentUserId, listId, commentId)
+                api.flagListComment(
+                    currentUserId,
+                    listId,
+                    commentId,
+                    com.komputerkit.moview.data.api.FlagContentRequest(reason = reason, detail = detail)
+                )
                 loadComments(listId)
             } catch (e: Exception) {
                 _error.postValue(messageOf(e))

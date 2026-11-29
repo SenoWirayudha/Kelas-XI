@@ -5,6 +5,8 @@
 @section('page-subtitle', 'Manage user comments on reviews')
 
 @section('content')
+@include('admin.partials.report-columns-warning')
+
 <!-- Filter Section -->
 <div class="bg-white rounded-lg shadow mb-6 p-4">
     <form method="GET" action="{{ route('admin.comments.index') }}" class="flex flex-wrap gap-3">
@@ -165,8 +167,16 @@
                     </td>
                     <td class="px-6 py-4">
                         <div class="text-sm text-gray-900 max-w-xs">
-                            <p class="line-clamp-2">{{ $comment->content }}</p>
+                            <p class="line-clamp-2">{!! \App\Support\CommentText::html($comment->content) !!}</p>
                         </div>
+                        @if($comment->status === 'flagged')
+                        <div class="mt-2">
+                            @include('admin.partials.report-reason', [
+                                'reason' => $comment->report_reason ?? null,
+                                'detail' => $comment->report_detail ?? null,
+                            ])
+                        </div>
+                        @endif
                         @if($comment->parent_id)
                         <span class="text-xs text-blue-600 mt-1 inline-block">
                             <i class="fas fa-reply mr-1"></i>Reply to comment

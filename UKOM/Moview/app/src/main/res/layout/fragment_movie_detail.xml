@@ -204,27 +204,31 @@
                         android:paddingEnd="4dp"
                         tools:text="Christopher Nolan" />
 
-                    <!-- Watch Trailer Button -->
+                    <!-- Watch Trailer Button: filled primary (same fill/radius as
+                         the app's other primary buttons). -->
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btn_watch_trailer"
-                        style="@style/Widget.App.Button.Outlined.M3"
+                        style="@style/Widget.App.Button"
                         android:layout_width="wrap_content"
-                        android:layout_height="32dp"
+                        android:layout_height="40dp"
                         android:layout_marginTop="8dp"
+                        android:backgroundTint="@color/accent_blue"
                         android:fontFamily="@font/font_family_inter"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="0dp"
+                        android:paddingHorizontal="16dp"
                         android:text="Watch Trailer"
-                        android:textColor="#1E88E5"
-                        android:textSize="12sp"
-                        android:paddingHorizontal="12dp"
-                        android:paddingVertical="0dp"
+                        android:textAllCaps="false"
+                        android:textColor="@color/white"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        app:cornerRadius="@dimen/corner_control"
                         app:icon="@drawable/ic_play"
                         app:iconGravity="textStart"
-                        app:iconSize="14dp"
-                        app:iconPadding="4dp"
-                        app:iconTint="#1E88E5"
-                        app:strokeColor="#1E88E5"
-                        app:strokeWidth="1dp"
-                        app:cornerRadius="4dp" />
+                        app:iconPadding="6dp"
+                        app:iconSize="16dp"
+                        app:iconTint="@color/white" />
 
                 </LinearLayout>
 

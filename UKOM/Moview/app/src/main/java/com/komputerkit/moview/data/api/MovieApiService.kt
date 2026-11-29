@@ -264,7 +264,8 @@ interface MovieApiService {
     @POST("users/{userId}/reviews/{reviewId}/flag")
     suspend fun flagReview(
         @Path("userId") userId: Int,
-        @Path("reviewId") reviewId: Int
+        @Path("reviewId") reviewId: Int,
+        @Body request: com.komputerkit.moview.data.api.FlagContentRequest
     ): ApiResponse<Unit>
 
     @GET("users/{userId}/likes")
@@ -437,7 +438,8 @@ interface MovieApiService {
     @POST("users/{userId}/comments/{commentId}/flag")
     suspend fun flagReviewComment(
         @Path("userId") userId: Int,
-        @Path("commentId") commentId: Int
+        @Path("commentId") commentId: Int,
+        @Body request: com.komputerkit.moview.data.api.FlagContentRequest
     ): ApiResponse<Any>
     
     // Review Likes
@@ -765,6 +767,7 @@ interface MovieApiService {
     suspend fun flagListComment(
         @Path("userId") userId: Int,
         @Path("listId") listId: Int,
-        @Path("commentId") commentId: Int
+        @Path("commentId") commentId: Int,
+        @Body request: com.komputerkit.moview.data.api.FlagContentRequest
     ): ApiResponse<Any>
 }

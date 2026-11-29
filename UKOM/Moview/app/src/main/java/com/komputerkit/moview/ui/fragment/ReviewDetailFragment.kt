@@ -22,6 +22,7 @@ import com.komputerkit.moview.databinding.FragmentReviewDetailBinding
 import com.komputerkit.moview.ui.adapter.LikedReviewAdapter
 import com.komputerkit.moview.ui.common.AppBottomSheet
 import com.komputerkit.moview.ui.common.CommentsBottomSheet
+import com.komputerkit.moview.ui.common.ReportBottomSheet
 import com.komputerkit.moview.ui.viewmodel.ReviewDetailViewModel
 import com.komputerkit.moview.util.loadBackdrop
 import com.komputerkit.moview.util.loadPoster
@@ -418,7 +419,8 @@ class ReviewDetailFragment : Fragment() {
                 override fun clearReplyTarget() = viewModel.clearReplyTarget()
                 override fun addComment(commentHtml: String) = viewModel.addComment(commentHtml)
                 override fun deleteComment(commentId: Int) = viewModel.deleteComment(commentId)
-                override fun flagComment(commentId: Int) = viewModel.flagComment(commentId)
+                override fun flagComment(commentId: Int, reason: String?, detail: String?) =
+                    viewModel.flagComment(commentId, reason, detail)
             },
             onProfileClick = { userId ->
                 val action = ReviewDetailFragmentDirections.actionReviewDetailToProfile(userId)
@@ -505,20 +507,17 @@ class ReviewDetailFragment : Fragment() {
                 AppBottomSheet.Action(
                     label = "Report Review",
                     iconRes = R.drawable.ic_close
-                ) { showReportConfirmation() }
+                ) { showReportSheet() }
             )
         )
     }
-    
-    private fun showReportConfirmation() {
-        AppBottomSheet.confirm(
-            context = requireContext(),
-            title = "Report Review",
-            message = "Are you sure you want to report this review? It will be flagged for admin review.",
-            confirmText = "Report"
-        ) {
+
+    /** Shared report sheet: reasons + optional detail, same as comments. */
+    private fun showReportSheet() {
+        ReportBottomSheet.show(this, "Report Review") { reason, detail ->
             viewModel.review.value?.let { review ->
-                viewModel.flagReview(review.reviewId)
+                viewModel.flagReview(review.reviewId, reason, detail)
+                // Confirmation comes from the existing flagStatus observer.
             }
         }
     }

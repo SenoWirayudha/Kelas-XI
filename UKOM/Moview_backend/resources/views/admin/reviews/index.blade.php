@@ -5,6 +5,8 @@
 @section('page-subtitle', 'Manage all user reviews across films')
 
 @section('content')
+@include('admin.partials.report-columns-warning')
+
 <!-- Stats Cards -->
 <div class="stat-grid mb-6">
     <div class="bg-white rounded-lg shadow p-6">
@@ -171,7 +173,16 @@
                 @if($review->title)
                 <p class="font-semibold text-gray-800 mb-2">{{ $review->title }}</p>
                 @endif
-                <p class="text-gray-700">{{ $review->content }}</p>
+                <p class="text-gray-700">{!! \App\Support\CommentText::html($review->content) !!}</p>
+
+                @if($review->status === 'flagged')
+                <div class="mt-3">
+                    @include('admin.partials.report-reason', [
+                        'reason' => $review->report_reason ?? null,
+                        'detail' => $review->report_detail ?? null,
+                    ])
+                </div>
+                @endif
             </div>
         </div>
         

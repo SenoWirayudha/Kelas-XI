@@ -156,7 +156,7 @@
                 @if($review->title)
                 <p class="font-semibold text-gray-800 mb-2">{{ $review->title }}</p>
                 @endif
-                <p class="text-gray-700 mb-4">{{ $review->content }}</p>
+                <p class="text-gray-700 mb-4">{!! \App\Support\CommentText::html($review->content) !!}</p>
                 
                 <div class="flex items-center justify-end pt-3 border-t">
                     <div class="flex space-x-2">

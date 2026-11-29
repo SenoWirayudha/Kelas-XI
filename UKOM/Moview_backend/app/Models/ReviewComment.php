@@ -12,6 +12,8 @@ class ReviewComment extends Model
         'content',
         'parent_id',
         'status',
+        'report_reason',
+        'report_detail',
     ];
 
     protected $casts = [

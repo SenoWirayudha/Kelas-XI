@@ -715,9 +715,13 @@ class MovieRepository {
         }
     }
     
-    suspend fun flagReview(userId: Int, reviewId: Int): Boolean = withContext(Dispatchers.IO) {
+    suspend fun flagReview(userId: Int, reviewId: Int, reason: String? = null, detail: String? = null): Boolean = withContext(Dispatchers.IO) {
         try {
-            val response = apiService.flagReview(userId, reviewId)
+            val response = apiService.flagReview(
+                userId,
+                reviewId,
+                com.komputerkit.moview.data.api.FlagContentRequest(reason = reason, detail = detail)
+            )
             response.success
         } catch (e: Exception) {
             android.util.Log.e("MovieRepository", "Error flagging review: ${e.message}", e)
@@ -801,9 +805,13 @@ class MovieRepository {
         }
     }
     
-    suspend fun flagReviewComment(userId: Int, commentId: Int): Boolean = withContext(Dispatchers.IO) {
+    suspend fun flagReviewComment(userId: Int, commentId: Int, reason: String? = null, detail: String? = null): Boolean = withContext(Dispatchers.IO) {
         try {
-            val response = apiService.flagReviewComment(userId, commentId)
+            val response = apiService.flagReviewComment(
+                userId,
+                commentId,
+                com.komputerkit.moview.data.api.FlagContentRequest(reason = reason, detail = detail)
+            )
             response.success
         } catch (e: Exception) {
             android.util.Log.e("MovieRepository", "Error flagging comment: ${e.message}", e)

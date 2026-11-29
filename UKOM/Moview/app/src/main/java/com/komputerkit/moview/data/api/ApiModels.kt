@@ -1213,3 +1213,12 @@ data class AddListCommentRequest(
     val content: String,
     val parent_id: Int? = null
 )
+
+/**
+ * Body for the report/flag endpoints: the reason picked in the shared report
+ * sheet plus the optional free-text detail (used by "Lainnya").
+ */
+data class FlagContentRequest(
+    val reason: String? = null,
+    val detail: String? = null
+)

@@ -112,6 +112,10 @@ object AppBottomSheet {
     /**
      * Sheet with a custom form (e.g. link fields). [onSubmit] returns true when
      * the sheet may close; false keeps it open after validation feedback.
+     *
+     * [onPrimaryReady] receives the primary button as soon as the sheet is built,
+     * so a form can start with it disabled until its inputs are valid (e.g. the
+     * shared report sheet).
      */
     fun custom(
         context: Context,
@@ -119,6 +123,7 @@ object AppBottomSheet {
         content: View,
         primaryText: String,
         cancelText: String? = "Cancel",
+        onPrimaryReady: ((com.google.android.material.button.MaterialButton) -> Unit)? = null,
         onSubmit: () -> Boolean
     ) = show(context) { binding, dialog ->
         binding.tvSheetTitle.isVisible = !title.isNullOrBlank()
@@ -139,6 +144,7 @@ object AppBottomSheet {
         }
 
         binding.btnPrimary.text = primaryText
+        onPrimaryReady?.invoke(binding.btnPrimary)
         binding.btnPrimary.setOnClickListener {
             if (onSubmit()) dialog.dismiss()
         }

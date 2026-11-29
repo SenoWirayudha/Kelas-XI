@@ -421,29 +421,67 @@
                 tools:itemCount="4"
                 tools:listitem="@layout/item_poster_small" />
 
-            <!-- Activity Badge for Rewatch -->
-            <TextView
+            <!-- Activity Badge for Rewatch: tonal secondary button (dark surface
+                 + thin border, activity icon left, chevron right). -->
+            <com.google.android.material.card.MaterialCardView
                 android:id="@+id/tv_activity_badge"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_height="40dp"
                 android:layout_marginStart="16dp"
                 android:layout_marginTop="16dp"
-                android:layout_marginBottom="24dp"
-                android:background="@drawable/badge_activity_background"
+                android:layout_marginBottom="16dp"
                 android:clickable="true"
                 android:focusable="true"
-                android:paddingStart="12dp"
-                android:paddingTop="6dp"
-                android:paddingEnd="12dp"
-                android:paddingBottom="6dp"
-                android:text="VIEW ALL ACTIVITY"
-                android:textColor="@color/colorAccent"
-                android:textSize="11sp"
-                android:textStyle="bold"
-                android:letterSpacing="0.05"
                 android:visibility="gone"
+                app:cardBackgroundColor="@color/dark_surface"
+                app:cardCornerRadius="@dimen/corner_control"
+                app:cardElevation="0dp"
                 app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@id/rv_liked_movies" />
+                app:layout_constraintTop_toBottomOf="@id/rv_liked_movies"
+                app:rippleColor="@color/toggle_active_badge"
+                app:strokeColor="@color/input_border"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="10dp">
+
+                    <ImageView
+                        android:id="@+id/iv_activity_icon"
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_film"
+                        app:tint="@color/accent_blue" />
+
+                    <TextView
+                        android:id="@+id/tv_activity_label"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:fontFamily="@font/font_family_inter"
+                        android:letterSpacing="0.05"
+                        android:text="VIEW ALL ACTIVITY"
+                        android:textColor="@color/text_primary"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <ImageView
+                        android:id="@+id/iv_activity_chevron"
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
+                        android:layout_marginStart="6dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_arrow_right"
+                        app:tint="@color/text_secondary" />
+
+                </LinearLayout>
+
+            </com.google.android.material.card.MaterialCardView>
 
         </androidx.constraintlayout.widget.ConstraintLayout>
     </androidx.core.widget.NestedScrollView>

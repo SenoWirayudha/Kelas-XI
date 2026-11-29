@@ -6,7 +6,15 @@ use Illuminate\Database\Eloquent\Model;
 
 class FilmListComment extends Model
 {
-    protected $fillable = ['film_list_id', 'user_id', 'content', 'parent_id', 'status'];
+    protected $fillable = [
+        'film_list_id',
+        'user_id',
+        'content',
+        'parent_id',
+        'status',
+        'report_reason',
+        'report_detail',
+    ];
 
     protected $casts = [
         'film_list_id' => 'integer',

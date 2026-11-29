@@ -364,6 +364,10 @@
                     <i class="fas fa-comments mr-3"></i>
                     <span>Comments</span>
                 </a>
+                <a href="{{ route('admin.list-comments.index') }}" class="flex items-center px-6 py-3 {{ request()->routeIs('admin.list-comments.*') ? 'bg-blue-600' : 'hover:bg-gray-800' }}">
+                    <i class="fas fa-list mr-3"></i>
+                    <span>List Comments</span>
+                </a>
                 <a href="{{ route('admin.analytics.index') }}" class="flex items-center px-6 py-3 {{ request()->routeIs('admin.analytics.*') ? 'bg-blue-600' : 'hover:bg-gray-800' }}">
                     <i class="fas fa-chart-bar mr-3"></i>
                     <span>Analytics</span>

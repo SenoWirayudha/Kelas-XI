@@ -141,6 +141,14 @@ Route::prefix('admin')->name('admin.')->middleware(['admin.auth', 'role:admin', 
     Route::post('/comments/{id}/flag', [\App\Http\Controllers\Admin\CommentController::class, 'flag'])->name('comments.flag');
     Route::post('/comments/{id}/delete', [\App\Http\Controllers\Admin\CommentController::class, 'delete'])->name('comments.delete');
     Route::post('/comments/{id}/restore', [\App\Http\Controllers\Admin\CommentController::class, 'restore'])->name('comments.restore');
+
+    // List Comments Management (film list comments: same pattern as comments)
+    Route::get('/list-comments', [\App\Http\Controllers\Admin\ListCommentController::class, 'index'])->name('list-comments.index');
+    Route::post('/list-comments/{id}/ban', [\App\Http\Controllers\Admin\ListCommentController::class, 'ban'])->name('list-comments.ban');
+    Route::post('/list-comments/{id}/restore', [\App\Http\Controllers\Admin\ListCommentController::class, 'restore'])->name('list-comments.restore');
+
+    // Flagged Content: every reported item (review comments, list comments, reviews)
+    Route::get('/flagged', [\App\Http\Controllers\Admin\FlaggedContentController::class, 'index'])->name('flagged.index');
     
     // Analytics
     Route::get('/analytics', [AnalyticsController::class, 'index'])->name('analytics.index');

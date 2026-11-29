@@ -801,17 +801,43 @@ class FilmListApiController extends Controller
             return response()->json(['success' => false, 'message' => 'List ini privat.'], 403);
         }
 
-        // Same shape as review comments: top-level rows, each carrying its replies.
-        $comments = FilmListComment::with(['user.userProfile', 'replies.user.userProfile'])
+        // Same shape AND the same moderation rules as review comments (see
+        // UserActivityController::getReviewComments): `hidden` rows are not
+        // returned at all, `deleted` rows come back as a "Comment removed"
+        // placeholder, and `flagged` rows stay visible until an admin acts.
+        // Replies follow their parent: a hidden/deleted parent takes its whole
+        // thread with it, exactly like reviews.
+        $allComments = FilmListComment::with(['user.userProfile'])
             ->where('film_list_id', $list->id)
-            ->whereIn('status', ['published', 'flagged'])
-            ->whereNull('parent_id')
+            ->whereIn('status', ['published', 'deleted', 'flagged'])
             ->orderBy('created_at')
             ->get();
 
+        foreach ($allComments as $comment) {
+            if ($comment->status === 'deleted') {
+                $comment->content = 'Comment removed';
+            }
+        }
+
+        $topLevel = [];
+        $repliesByParentId = [];
+        foreach ($allComments as $comment) {
+            if ($comment->parent_id === null) {
+                $comment->setRelation('replies', collect());
+                $topLevel[] = $comment;
+            } else {
+                $repliesByParentId[$comment->parent_id][] = $comment;
+            }
+        }
+        foreach ($topLevel as $comment) {
+            if (isset($repliesByParentId[$comment->id])) {
+                $comment->setRelation('replies', collect($repliesByParentId[$comment->id]));
+            }
+        }
+
         return response()->json([
             'success' => true,
-            'data' => $comments->map(fn (FilmListComment $comment) => $this->formatComment($comment)),
+            'data' => collect($topLevel)->map(fn (FilmListComment $comment) => $this->formatComment($comment)),
         ]);
     }
 
@@ -935,7 +961,7 @@ class FilmListApiController extends Controller
     }
 
     /** POST /users/{userId}/lists/{listId}/comments/{commentId}/flag */
-    public function flagComment($userId, $listId, $commentId)
+    public function flagComment(Request $request, $userId, $listId, $commentId)
     {
         $list = FilmList::find($listId);
 
@@ -954,7 +980,20 @@ class FilmListApiController extends Controller
             return response()->json(['success' => false, 'message' => 'Anda tidak bisa melaporkan komentar sendiri.'], 400);
         }
 
-        $comment->update(['status' => 'flagged']);
+        // Reason picked in the app's report sheet + optional detail.
+        $reason = trim((string) $request->input('reason', ''));
+        $detail = trim((string) $request->input('detail', ''));
+
+        $update = ['status' => 'flagged'];
+        // Store the reason only when one is sent, so a second report without a
+        // reason keeps the reason of the first report.
+        if (\App\Support\ReportColumns::exist('film_list_comments')
+            && ($reason !== '' || $detail !== '')) {
+            $update['report_reason'] = $reason !== '' ? mb_substr($reason, 0, 50) : null;
+            $update['report_detail'] = $detail !== '' ? mb_substr($detail, 0, 300) : null;
+        }
+
+        $comment->update($update);
 
         return response()->json([
             'success' => true,
