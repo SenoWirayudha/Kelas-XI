@@ -8,6 +8,11 @@ import android.text.TextWatcher
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
+import android.Manifest
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -22,11 +27,13 @@ import com.komputerkit.moview.data.api.RetrofitClient
 import com.komputerkit.moview.ui.cinema.adapter.CinemaScheduleAdapter
 import com.komputerkit.moview.ui.cinema.adapter.DateTabAdapter
 import com.komputerkit.moview.ui.cinema.model.*
+import com.komputerkit.moview.util.CityLocator
 import com.komputerkit.moview.util.ServerConfig
 import com.komputerkit.moview.util.showSnackbar
 import com.komputerkit.moview.util.SnackbarType
 import com.komputerkit.moview.util.WindowInsetsHelper
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 class MovieScheduleActivity : AppCompatActivity() {
 
@@ -53,6 +60,21 @@ class MovieScheduleActivity : AppCompatActivity() {
     private var movieTrailerUrl = ""
     private var cities: List<String> = emptyList()
     private var isPreorderMovie: Boolean = false
+
+    /** Runs once the location permission is granted (set when the icon is tapped). */
+    private var pendingCityDetect: (() -> Unit)? = null
+
+    private val locationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val action = pendingCityDetect
+        pendingCityDetect = null
+        if (granted) {
+            action?.invoke()
+        } else {
+            showSnackbar("Izin lokasi ditolak, pilih kota manual", SnackbarType.INFO)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -84,6 +106,7 @@ class MovieScheduleActivity : AppCompatActivity() {
         setupClickListeners()
         observeViewModel()
         viewModel.loadCities()
+        restoreSelectedCity()
     }
 
     // Edge-to-edge: let the backdrop bleed behind the status bar (transparent).
@@ -335,43 +358,129 @@ class MovieScheduleActivity : AppCompatActivity() {
         }
 
         val dialog = BottomSheetDialog(this)
-        val container = android.widget.LinearLayout(this).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            setPadding(32, 24, 32, 24)
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(32, 24, 32, 8)
         }
 
-        val title = android.widget.TextView(this).apply {
+        val titleTypeface = androidx.core.content.res.ResourcesCompat.getFont(
+            this, R.font.inter_semibold
+        )
+        val cityTypeface = androidx.core.content.res.ResourcesCompat.getFont(
+            this, R.font.font_family_inter
+        )
+
+        // Header: "Pilih Kota" on the left, the location shortcut on the right.
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+
+        val title = TextView(this).apply {
             text = "Pilih Kota"
             textSize = 16f
-            setTextColor(getColor(com.komputerkit.moview.R.color.text_primary))
-            setPadding(0, 0, 0, 12)
-            typeface = androidx.core.content.res.ResourcesCompat.getFont(
-                this@MovieScheduleActivity,
-                com.komputerkit.moview.R.font.inter_semibold
-            )
+            setTextColor(getColor(R.color.text_primary))
+            typeface = titleTypeface
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
-        container.addView(title)
+        headerRow.addView(title)
+
+        val status = TextView(this).apply {
+            textSize = 12f
+            setTextColor(getColor(R.color.text_secondary))
+            typeface = cityTypeface
+            visibility = View.GONE
+        }
+
+        var detectAction: (() -> Unit)? = null
+
+        val locationIcon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_location)
+            imageTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.accent_blue))
+            contentDescription = "Pakai lokasi saya"
+            val pad = (resources.displayMetrics.density * 8).toInt()
+            setPadding(pad, pad, pad, pad)
+            // Borderless ripple from the theme (same as other icon buttons).
+            run {
+                val out = android.util.TypedValue()
+                if (theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, out, true)) {
+                    background = androidx.core.content.ContextCompat.getDrawable(this@MovieScheduleActivity, out.resourceId)
+                }
+            }
+            setOnClickListener { detectAction?.invoke() }
+        }
+        headerRow.addView(
+            locationIcon,
+            LinearLayout.LayoutParams(
+                (resources.displayMetrics.density * 40).toInt(),
+                (resources.displayMetrics.density * 40).toInt()
+            ).apply { marginStart = (resources.displayMetrics.density * 8).toInt() }
+        )
+
+        container.addView(headerRow)
+        container.addView(
+            status,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = (resources.displayMetrics.density * 4).toInt() }
+        )
+
+        // "Pakai lokasi saya": detect → match against the backend city list → apply.
+        detectAction = detect@{
+            if (cities.isEmpty()) {
+                status.visibility = View.VISIBLE
+                status.text = "Daftar kota belum dimuat, coba lagi sebentar"
+                return@detect
+            }
+            status.visibility = View.VISIBLE
+            status.text = "Mendeteksi lokasi…"
+            lifecycleScope.launch {
+                val result = CityLocator.detect(this@MovieScheduleActivity)
+                if (isFinishing || isDestroyed) return@launch
+
+                val matched = matchCity(result.candidates)
+                when {
+                    matched != null -> {
+                        applyCity(matched, manual = false)
+                        dialog.dismiss()
+                        showSnackbar("Kota terdeteksi: $matched", SnackbarType.SUCCESS)
+                    }
+                    result.noPermission -> status.text = "Izin lokasi diperlukan untuk deteksi otomatis"
+                    result.candidates.isEmpty() ->
+                        status.text = "Lokasi tidak terdeteksi, pilih kota manual"
+                    else -> status.text =
+                        "Kota ${result.candidates.first()} belum tersedia di daftar"
+                }
+            }
+        }
+
+        locationIcon.setOnClickListener {
+            val action = detectAction
+            if (action == null) return@setOnClickListener
+            if (CityLocator.hasPermission(this)) {
+                action()
+            } else {
+                // Detect right after the user grants the permission.
+                pendingCityDetect = action
+                locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+            }
+        }
 
         // City rows are plain clickable TextViews (button-role) — the theme's
         // fontFamily does not reach programmatically-created TextViews reliably,
         // so pin Inter directly.
-        val cityTypeface = androidx.core.content.res.ResourcesCompat.getFont(
-            this,
-            com.komputerkit.moview.R.font.font_family_inter
-        )
         cities.forEach { city ->
-            val item = android.widget.TextView(this).apply {
+            val item = TextView(this).apply {
                 text = city.toString().trim()
                 textSize = 14f
                 typeface = cityTypeface
-                setTextColor(getColor(com.komputerkit.moview.R.color.text_primary))
+                setTextColor(getColor(R.color.text_primary))
                 setPadding(8, 20, 8, 20)
                 setOnClickListener {
-                    val selectedCity = city.toString().trim()
                     clearSelectedSchedule()
-                    viewModel.setCity(selectedCity.toString())
-                    Log.d(logTag, "citySelected=$selectedCity -> loadSchedules(movieId=$movieId)")
-                    viewModel.loadSchedules(movieId)
+                    applyCity(city.toString().trim(), manual = true)
+                    Log.d(logTag, "citySelected=$city -> loadSchedules(movieId=$movieId)")
                     dialog.dismiss()
                 }
             }
@@ -381,6 +490,54 @@ class MovieScheduleActivity : AppCompatActivity() {
         dialog.setContentView(container)
         dialog.show()
     }
+
+    /** City chosen earlier (auto or manual) is reused for this and later sessions. */
+    private fun restoreSelectedCity() {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val saved = prefs.getString(KEY_CITY, null)?.trim().orEmpty()
+        if (saved.isEmpty()) return
+        if (cities.isNotEmpty() && cities.none { it.equals(saved, ignoreCase = true) }) return
+        viewModel.setCity(saved)
+        viewModel.loadSchedules(movieId)
+    }
+
+    /**
+     * Applies a city to this session and remembers it. A manual pick is stored as
+     * manual, so it keeps winning over later automatic detection.
+     */
+    private fun applyCity(city: String, manual: Boolean) {
+        viewModel.setCity(city)
+        viewModel.loadSchedules(movieId)
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putString(KEY_CITY, city)
+            .putBoolean(KEY_CITY_MANUAL, manual)
+            .apply()
+    }
+
+    /** Detected address parts → a city that exists in the backend list. */
+    private fun matchCity(candidates: List<String>): String? {
+        if (candidates.isEmpty()) return null
+        val normalized = cities.associateBy { normalizeCity(it) }
+
+        candidates.forEach { candidate ->
+            val key = normalizeCity(candidate)
+            if (key.isEmpty()) return@forEach
+            normalized[key]?.let { return it }
+            // "Yogyakarta" vs "Kota Yogyakarta" / "Sleman" vs "Kabupaten Sleman".
+            normalized.entries.firstOrNull { (dbKey, _) ->
+                dbKey.isNotEmpty() && (dbKey.contains(key) || key.contains(dbKey))
+            }?.let { return it.value }
+        }
+        return null
+    }
+
+    /** Lowercase, drop the "Kota/Kabupaten" prefix and punctuation. */
+    private fun normalizeCity(value: String): String = value.lowercase(Locale.getDefault())
+        .replace("kabupaten ", "")
+        .replace("kab. ", "")
+        .replace("kab ", "")
+        .replace("kota ", "")
+        .filter { it.isLetter() }
 
     private fun fetchMovieDetails(movieId: Int) {
         lifecycleScope.launch {
@@ -426,6 +583,10 @@ class MovieScheduleActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val PREFS = "MoviewPrefs"
+        private const val KEY_CITY = "scheduleCity"
+        private const val KEY_CITY_MANUAL = "scheduleCityManual"
+
         const val EXTRA_MOVIE_TITLE = "extra_movie_title"
         const val EXTRA_POSTER_URL = "extra_poster_url"
         const val EXTRA_BACKDROP_URL = "extra_backdrop_url"

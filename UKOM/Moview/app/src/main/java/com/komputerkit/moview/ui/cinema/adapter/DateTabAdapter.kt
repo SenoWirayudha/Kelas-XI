@@ -69,4 +69,14 @@ class DateTabAdapter(
     }
 
     override fun getItemCount() = dates.size
+
+    /** Programmatic selection (default date on first load). */
+    fun select(position: Int) {
+        val target = position.coerceIn(0, (dates.size - 1).coerceAtLeast(0))
+        if (target == selectedPosition) return
+        val previous = selectedPosition
+        selectedPosition = target
+        notifyItemChanged(previous)
+        notifyItemChanged(target)
+    }
 }

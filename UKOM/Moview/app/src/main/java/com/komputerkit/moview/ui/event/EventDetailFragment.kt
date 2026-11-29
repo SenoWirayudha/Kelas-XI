@@ -1,8 +1,5 @@
 package com.komputerkit.moview.ui.event
 
-import android.animation.Animator
-import android.animation.AnimatorListenerAdapter
-import android.animation.ValueAnimator
 import android.os.Bundle
 import android.text.TextUtils
 import android.view.LayoutInflater
@@ -10,30 +7,34 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
-import android.view.animation.Interpolator
-import android.widget.LinearLayout
-import android.widget.TextView
-import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
+import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.bumptech.glide.Glide
-import com.komputerkit.moview.R
 import com.komputerkit.moview.data.model.EventDetail
 import com.komputerkit.moview.data.model.EventSession
-import com.komputerkit.moview.ui.cinema.model.ShowDate
-import com.komputerkit.moview.ui.cinema.adapter.DateTabAdapter
-import com.komputerkit.moview.ui.common.AppBottomSheet
 import com.komputerkit.moview.data.repository.MovieRepository
 import com.komputerkit.moview.databinding.FragmentEventDetailBinding
+import com.komputerkit.moview.databinding.ItemEventHeaderBinding
+import com.komputerkit.moview.ui.cinema.adapter.DateTabAdapter
+import com.komputerkit.moview.ui.cinema.model.ShowDate
+import com.komputerkit.moview.ui.common.AppBottomSheet
+import com.komputerkit.moview.util.SkeletonLoader
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 
-/** Event detail: banner, info, date filter, sessions and the buy bar. */
+/**
+ * Event detail: banner, info, date filter, sessions and the buy bar.
+ *
+ * The header is the first row of a single content RecyclerView (no nested
+ * scrolling), sessions are fetched one date at a time and cached in memory, and
+ * the neighbour date is prefetched so switching dates is instant.
+ */
 class EventDetailFragment : Fragment() {
 
     private var _binding: FragmentEventDetailBinding? = null
@@ -42,14 +43,25 @@ class EventDetailFragment : Fragment() {
     private val args: EventDetailFragmentArgs by navArgs()
     private val repository = MovieRepository()
 
+    private lateinit var headerAdapter: EventHeaderAdapter
+    private lateinit var noticeAdapter: EventNoticeAdapter
     private lateinit var sessionAdapter: EventSessionAdapter
+
+    /** Inflated up-front (not lazily by the adapter), so its views always exist. */
+    private lateinit var headerBinding: ItemEventHeaderBinding
 
     private var detail: EventDetail? = null
     private var selectedDate: String? = null
     private var selectedSession: EventSession? = null
     private var dateAdapter: DateTabAdapter? = null
+    private var dates: List<ShowDate> = emptyList()
     private var bottomBarShown = false
-    private var spacerAnimator: ValueAnimator? = null
+
+    /** Fetched sessions per date (ISO) — switching back to a date is instant. */
+    private val sessionsByDate = mutableMapOf<String, List<EventSession>>()
+
+    /** Date currently being fetched (used to ignore stale responses). */
+    private var loadingDate: String? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -65,140 +77,232 @@ class EventDetailFragment : Fragment() {
 
         binding.btnBack.setOnClickListener { findNavController().navigateUp() }
         binding.btnBuy.setOnClickListener { buyTicket() }
-        binding.scroll.clipToPadding = true
+        binding.rvContent.clipToPadding = true
         binding.btnRetry.setOnClickListener { loadDetail() }
 
         sessionAdapter = EventSessionAdapter { session -> toggleSession(session) }
-        binding.rvSessions.layoutManager = LinearLayoutManager(requireContext())
-        binding.rvSessions.adapter = sessionAdapter
+        noticeAdapter = EventNoticeAdapter()
+        headerBinding = ItemEventHeaderBinding.inflate(layoutInflater)
+        headerAdapter = EventHeaderAdapter(headerBinding)
+
+        binding.rvContent.layoutManager = LinearLayoutManager(requireContext())
+        // Header (1 item) + skeleton/empty notice + session rows.
+        binding.rvContent.adapter = ConcatAdapter(headerAdapter, noticeAdapter, sessionAdapter)
+        binding.rvContent.setHasFixedSize(false)
 
         loadDetail()
     }
 
     private fun loadDetail() {
-        binding.progressBar.visibility = View.VISIBLE
+        SkeletonLoader.show(binding.layoutSkeleton, binding.rvContent)
         binding.layoutError.visibility = View.GONE
-        binding.scroll.visibility = View.INVISIBLE
 
         lifecycleScope.launch {
             val data = repository.getEventDetail(args.eventId)
             if (_binding == null) return@launch
 
-            binding.progressBar.visibility = View.GONE
-
             if (data == null) {
-                // Show the retry state instead of crashing on a failed request.
+                SkeletonLoader.hide(binding.layoutSkeleton, binding.rvContent)
+                binding.rvContent.visibility = View.GONE
                 binding.layoutError.visibility = View.VISIBLE
                 return@launch
             }
 
-            binding.scroll.visibility = View.VISIBLE
-
             detail = data
-            binding.tvTitle.text = data.title
-            // No description: hide the view outright (GONE removes its margin too,
-            // so no empty gap is left under the title).
-            val description = data.description.orEmpty().trim()
-            binding.tvDescription.text = description
-            binding.tvDescription.visibility = if (description.isEmpty()) View.GONE else View.VISIBLE
-            setupDescriptionToggle(description)
-            binding.tvDateRange.text = "${formatLong(data.startDate)} - ${formatLong(data.endDate)}"
-            // Venue name is the main line, its street address sits underneath.
-            binding.tvCinema.text = data.cinemaName.orEmpty()
-            binding.tvCinema.visibility =
-                if (data.cinemaName.isNullOrBlank()) View.GONE else View.VISIBLE
-            val address = data.cinemaAddress.orEmpty().trim()
-            binding.tvAddress.text = address
-            binding.tvAddress.visibility = if (address.isEmpty()) View.GONE else View.VISIBLE
+            bindHeader(data)
+            buildDateTabs(data)
 
-            // Same wording as the event card; hidden once sales are open.
-            val saleNotice = if (data.salesOpen) null else EventCardAdapter.formatSaleStart(data.saleStartsAt)
-            binding.tvSaleBanner.text = saleNotice.orEmpty()
-            binding.tvSaleBanner.visibility = if (saleNotice == null) View.GONE else View.VISIBLE
+            SkeletonLoader.hide(binding.layoutSkeleton, binding.rvContent)
+            binding.rvContent.visibility = View.VISIBLE
 
-            Glide.with(requireContext()).load(data.bannerUrl).centerCrop().into(binding.ivBanner)
-
-            buildDateBoxes(data)
+            // Default date: today when the festival runs today, otherwise the next
+            // date that has a session, or the last session date of a past festival.
+            val defaultIso = defaultDateFor(data)
+            val index = dates.indexOfFirst { it.isoDate == defaultIso }.coerceAtLeast(0)
+            dateAdapter?.select(index)
+            selectedDate = dates.getOrNull(index)?.isoDate
+            binding.rvContent.post { scrollDateTabsTo(index) }
+            selectedDate?.let { loadDate(it) }
         }
+    }
+
+    private fun bindHeader(data: EventDetail) {
+        val header = headerBinding
+        header.tvTitle.text = data.title
+
+        // No description: hide the view outright (GONE removes its margin too,
+        // so no empty gap is left under the title).
+        val description = data.description.orEmpty().trim()
+        header.tvDescription.text = description
+        header.tvDescription.visibility = if (description.isEmpty()) View.GONE else View.VISIBLE
+        setupDescriptionToggle(description)
+
+        header.tvDateRange.text = "${formatLong(data.startDate)} - ${formatLong(data.endDate)}"
+        // Venue name is the main line, its street address sits underneath.
+        header.tvCinema.text = data.cinemaName.orEmpty()
+        header.tvCinema.visibility = if (data.cinemaName.isNullOrBlank()) View.GONE else View.VISIBLE
+        val address = data.cinemaAddress.orEmpty().trim()
+        header.tvAddress.text = address
+        header.tvAddress.visibility = if (address.isEmpty()) View.GONE else View.VISIBLE
+
+        // Same wording as the event card; hidden once sales are open.
+        val saleNotice = if (data.salesOpen) null else EventCardAdapter.formatSaleStart(data.saleStartsAt)
+        header.tvSaleBanner.text = saleNotice.orEmpty()
+        header.tvSaleBanner.visibility = if (saleNotice == null) View.GONE else View.VISIBLE
+
+        Glide.with(requireContext()).load(data.bannerUrl).centerCrop().into(header.ivBanner)
     }
 
     /** Shows "Show"/"Hide" only when the description really overflows 3 lines. */
     private fun setupDescriptionToggle(text: String) {
+        val header = headerBinding
         var expanded = false
-        binding.tvDescription.maxLines = 3
-        binding.tvDescription.ellipsize = TextUtils.TruncateAt.END
-        binding.tvDescToggle.text = "Show"
-        binding.tvDescToggle.visibility = View.GONE
+        header.tvDescription.maxLines = 3
+        header.tvDescription.ellipsize = TextUtils.TruncateAt.END
+        header.tvDescToggle.text = "Show"
+        header.tvDescToggle.visibility = View.GONE
 
         // Nothing to expand when the festival has no description.
         if (text.isBlank()) return
 
-        binding.tvDescription.post {
+        header.tvDescription.post {
             if (_binding == null) return@post
-            val layout = binding.tvDescription.layout ?: return@post
+            val current = headerBinding
+            val layout = current.tvDescription.layout ?: return@post
             val overflows = layout.lineCount > 3 ||
                 (layout.lineCount == 3 && layout.getEllipsisCount(2) > 0)
-            binding.tvDescToggle.visibility = if (overflows) View.VISIBLE else View.GONE
+            current.tvDescToggle.visibility = if (overflows) View.VISIBLE else View.GONE
         }
 
-        binding.tvDescToggle.setOnClickListener {
+        header.tvDescToggle.setOnClickListener {
+            val current = headerBinding
             expanded = !expanded
-            binding.tvDescription.maxLines = if (expanded) Int.MAX_VALUE else 3
-            binding.tvDescription.ellipsize = if (expanded) null else TextUtils.TruncateAt.END
-            binding.tvDescToggle.text = if (expanded) "Hide" else "Show"
+            current.tvDescription.maxLines = if (expanded) Int.MAX_VALUE else 3
+            current.tvDescription.ellipsize = if (expanded) null else TextUtils.TruncateAt.END
+            current.tvDescToggle.text = if (expanded) "Hide" else "Show"
         }
     }
 
-    /** Dates come from the event range; the first date that has a session is selected. */
-    private fun buildDateBoxes(event: EventDetail) {
-        val sessionsByDate = event.sessions.groupBy { it.startsAt.take(10) }
+    /** Date tabs come from the festival range; only dates with sessions are enabled. */
+    private fun buildDateTabs(event: EventDetail) {
+        val header = headerBinding
         val start = parseDate(event.startDate) ?: return
         val end = parseDate(event.endDate) ?: return
 
         val cursor = start.clone() as Calendar
-        val dates = mutableListOf<ShowDate>()
-        while (!cursor.after(end) && dates.size < 60) {
-            dates.add(
+        val list = mutableListOf<ShowDate>()
+        while (!cursor.after(end) && list.size < 60) {
+            val iso = formatIso(cursor)
+            list.add(
                 ShowDate(
                     day = cursor.get(Calendar.DAY_OF_MONTH),
                     month = SimpleDateFormat("MMM", Locale("id", "ID")).format(cursor.time),
                     label = SimpleDateFormat("EEE", Locale("id", "ID"))
                         .format(cursor.time).uppercase(Locale("id", "ID")),
-                    isoDate = formatIso(cursor)
+                    isoDate = iso
                 )
             )
             cursor.add(Calendar.DAY_OF_MONTH, 1)
         }
 
-        if (dates.isEmpty()) return
+        if (list.isEmpty()) return
+        dates = list
 
-        val defaultIndex = dates.indexOfFirst { sessionsByDate.containsKey(it.isoDate) }
-            .takeIf { it >= 0 } ?: 0
-        selectedDate = dates[defaultIndex].isoDate
-
-        val adapter = DateTabAdapter(dates, defaultIndex) { position ->
-            selectedDate = dates[position].isoDate
-            showSessionsForSelectedDate()
-        }
+        val initialIndex = list.indexOfFirst { it.isoDate == defaultDateFor(event) }.coerceAtLeast(0)
+        val adapter = DateTabAdapter(list, initialIndex) { position -> onDateSelected(position) }
         dateAdapter = adapter
-        binding.rvDates.layoutManager = LinearLayoutManager(
+        header.rvDates.layoutManager = LinearLayoutManager(
             requireContext(), LinearLayoutManager.HORIZONTAL, false
         )
-        binding.rvDates.adapter = adapter
-
-        showSessionsForSelectedDate()
+        header.rvDates.adapter = adapter
+        scrollDateTabsTo(initialIndex)
     }
 
-    private fun showSessionsForSelectedDate() {
-        val date = selectedDate
-        val sessions = detail?.sessions?.filter { it.startsAt.take(10) == date }.orEmpty()
-        sessionAdapter.submitList(sessions)
+    /**
+     * Scrolls the date tabs to [index]. Guarded: LayoutManager can still be null
+     * when the tabs are not attached yet (list hidden behind the skeleton).
+     */
+    private fun scrollDateTabsTo(index: Int) {
+        val tabs = headerBinding.rvDates
+        val manager = tabs.layoutManager as? LinearLayoutManager ?: return
+        manager.scrollToPositionWithOffset(index.coerceAtLeast(0), 0)
+    }
 
+    /** Today when it has a session, else the next date with one, else the last. */
+    private fun defaultDateFor(event: EventDetail): String? {
+        val withSessions = event.availableDates.sorted()
+        val today = formatIso(Calendar.getInstance())
+
+        if (withSessions.isEmpty()) {
+            return event.startDate.take(10)
+        }
+        return when {
+            withSessions.contains(today) -> today
+            withSessions.any { it > today } -> withSessions.first { it > today }
+            else -> withSessions.last()
+        }
+    }
+
+    private fun onDateSelected(position: Int) {
+        val iso = dates.getOrNull(position)?.isoDate ?: return
+        if (iso == selectedDate && !sessionsByDate.containsKey(iso)) return
+
+        selectedDate = iso
+        clearSelection()
+
+        val cached = sessionsByDate[iso]
+        if (cached != null) {
+            showSessions(cached)
+            prefetchNeighbour(iso)
+        } else {
+            loadDate(iso)
+        }
+    }
+
+    /** One date at a time: skeleton in the list while it is being fetched. */
+    private fun loadDate(iso: String) {
+        loadingDate = iso
+        noticeAdapter.setMode(EventNoticeAdapter.Mode.SKELETON)
+        sessionAdapter.submitList(emptyList())
+
+        lifecycleScope.launch {
+            val sessions = repository.getEventSessions(args.eventId, iso)
+            if (_binding == null) return@launch
+
+            val list = sessions ?: emptyList()
+            sessionsByDate[iso] = list
+            if (loadingDate == iso) loadingDate = null
+
+            // Only paint when this response still belongs to the selected date.
+            if (selectedDate == iso) {
+                showSessions(list)
+                prefetchNeighbour(iso)
+            }
+        }
+    }
+
+    /** Silently warms the closest other date that has sessions. */
+    private fun prefetchNeighbour(iso: String) {
+        val available = detail?.availableDates?.sorted().orEmpty()
+        val next = available.firstOrNull { it > iso && !sessionsByDate.containsKey(it) } ?: return
+
+        lifecycleScope.launch {
+            val sessions = repository.getEventSessions(args.eventId, next) ?: return@launch
+            sessionsByDate[next] = sessions
+        }
+    }
+
+    private fun showSessions(sessions: List<EventSession>) {
+        noticeAdapter.setMode(
+            if (sessions.isEmpty()) EventNoticeAdapter.Mode.EMPTY else EventNoticeAdapter.Mode.NONE
+        )
+        sessionAdapter.submitList(sessions)
+    }
+
+    private fun clearSelection() {
         selectedSession = null
         hideBottomBar()
         sessionAdapter.setSelected(-1)
-
-        binding.tvEmpty.visibility = if (sessions.isEmpty()) View.VISIBLE else View.GONE
     }
 
     /**
@@ -227,6 +331,7 @@ class EventDetailFragment : Fragment() {
                 val label = when (check.status) {
                     EventSessionAdapter.STATUS_SOLD_OUT -> "Sold out"
                     EventSessionAdapter.STATUS_NOT_OPEN -> "Belum Dibuka"
+                    EventSessionAdapter.STATUS_CLOSED -> "Penjualan Ditutup"
                     else -> "Selesai"
                 }
                 android.widget.Toast.makeText(
@@ -269,8 +374,9 @@ class EventDetailFragment : Fragment() {
             movieRating = 0.0,
             movieAgeRating = session.ageRating ?: "SU",
             cinemaName = event.cinemaName.orEmpty(),
-            studioName = "",
-            studioType = "",
+            // Festival sessions do know their studio; the order summary shows it.
+            studioName = session.studioName.orEmpty(),
+            studioType = session.studioType.orEmpty(),
             showDate = formatShort(session.startsAt),
             showTime = formatTime(session.startsAt),
             ticketPrice = (session.minPrice ?: 0.0).toInt()
@@ -357,7 +463,9 @@ class EventDetailFragment : Fragment() {
                 .setInterpolator(DecelerateInterpolator())
                 .start()
 
-            animateBottomSpacer(height, DecelerateInterpolator())
+            // Padding is applied once (not per frame): animating RecyclerView
+            // padding re-lays-out every card on each frame and made taps heavy.
+            setBottomSpacer(height)
         }
 
         bottomBarShown = true
@@ -369,7 +477,7 @@ class EventDetailFragment : Fragment() {
         bottomBarShown = false
 
         if (bar.visibility != View.VISIBLE) {
-            animateBottomSpacer(0, DecelerateInterpolator())
+            setBottomSpacer(0)
             return
         }
 
@@ -386,39 +494,23 @@ class EventDetailFragment : Fragment() {
             }
             .start()
 
-        animateBottomSpacer(0, AccelerateInterpolator())
+        setBottomSpacer(0)
     }
 
-    /** Keeps the list's bottom padding in sync with the bar so nothing jumps. */
-    private fun animateBottomSpacer(target: Int, interpolator: Interpolator) {
-        val scroll = binding.scroll
-        spacerAnimator?.cancel()
-        val from = scroll.paddingBottom
-        if (from == target) {
-            scroll.clipToPadding = target == 0
-            return
-        }
+    /** Default list padding (12dp from the layout), restored when the bar hides. */
+    private var baseBottomPadding = -1
 
-        scroll.clipToPadding = false
-        spacerAnimator = ValueAnimator.ofInt(from, target).apply {
-            duration = BAR_DURATION
-            this.interpolator = interpolator
-            addUpdateListener { animator ->
-                if (_binding == null) return@addUpdateListener
-                scroll.setPadding(
-                    scroll.paddingLeft,
-                    scroll.paddingTop,
-                    scroll.paddingRight,
-                    animator.animatedValue as Int
-                )
-            }
-            addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) {
-                    if (_binding != null) scroll.clipToPadding = target == 0
-                }
-            })
-            start()
-        }
+    /** Extra space so the last card is not hidden behind the buy bar. */
+    private fun setBottomSpacer(extra: Int) {
+        val list = binding.rvContent
+        if (baseBottomPadding < 0) baseBottomPadding = list.paddingBottom
+        list.clipToPadding = extra == 0
+        list.setPadding(
+            list.paddingLeft,
+            list.paddingTop,
+            list.paddingRight,
+            baseBottomPadding + extra
+        )
     }
 
     private fun crossfadeBottomBar(title: String, price: String) {
@@ -465,8 +557,7 @@ class EventDetailFragment : Fragment() {
         binding.layoutBottomBar.animate().cancel()
         binding.tvTicketSelected.animate().cancel()
         binding.tvBottomPrice.animate().cancel()
-        spacerAnimator?.cancel()
-        spacerAnimator = null
+        SkeletonLoader.stop(binding.layoutSkeleton)
         super.onDestroyView()
         _binding = null
     }

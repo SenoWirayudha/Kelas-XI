@@ -8,6 +8,7 @@ use App\Models\Order;
 use App\Models\Schedule;
 use App\Models\Studio;
 use App\Support\FestivalSchedule;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -82,7 +83,7 @@ class EventApiController extends Controller
     }
 
     /** GET /api/v1/events/{id} — event + sessions with their films. */
-    public function show($id)
+    public function show(Request $request, $id)
     {
         $event = Event::with('cinema')->find($id);
 
@@ -90,64 +91,14 @@ class EventApiController extends Controller
             return response()->json(['success' => false, 'message' => 'Event tidak ditemukan.'], 404);
         }
 
-        $sessions = Schedule::with(['studio', 'festivalMovies', 'movie'])
-            ->where('event_id', $event->id)
-            ->orderBy('show_date')
-            ->orderBy('show_time')
-            ->get()
-            // $event must be captured: the session status depends on its sale_starts_at.
-            ->map(function (Schedule $session) use ($event) {
-                $isSurprise = (bool) $session->is_surprise;
-                $films = $isSurprise ? collect() : $session->festivalMovies;
-                $range = $this->sessionPriceRange($session);
+        $sessions = $this->eventSessions($event);
 
-                // Surprise: own duration column wins; legacy rows fall back to the line-up.
-                $duration = $isSurprise
-                    ? $session->sessionDuration()
-                    : (int) $films->sum(fn ($film) => (int) $film->duration);
-                if (!$isSurprise && $duration <= 0 && $session->movie) {
-                    $duration = (int) $session->movie->duration;
-                }
-
-                // LSF classification comes from the session itself (not the film rating).
-                $age = $session->age_rating ?: null;
-
-                $firstFilm = $isSurprise ? null : ($films->first() ?: $session->movie);
-
-                return [
-                    'id' => $session->id,
-                    'starts_at' => $session->startsAt()->format('Y-m-d H:i:s'),
-                    // Studio + venue line next to the show time on the session card.
-                    'nama_studio' => $session->studio?->studio_name,
-                    'lokasi' => $event->cinema?->city
-                        ?: $event->cinema?->cinema_name
-                        ?: $event->cinema?->address,
-                    'judul_sesi' => $isSurprise
-                        ? ($session->session_title ?: 'Film Kejutan')
-                        : $session->session_title,
-                    'poster_url' => $this->mediaUrl(
-                        $isSurprise
-                            ? $session->poster_path
-                            : ($session->poster_path ?: $firstFilm?->default_poster_path)
-                    ),
-                    'durasi_total_menit' => $duration,
-                    'usia' => $age,
-                    'is_surprise' => $isSurprise,
-                    'films' => $films->map(fn ($film) => [
-                        'judul' => $film->title,
-                        'sinopsis' => $film->synopsis,
-                        'poster_url' => $this->mediaUrl($film->default_poster_path),
-                        // Per-film length + LSF rating, same values the film detail shows.
-                        'durasi_menit' => (int) $film->duration,
-                        'usia' => $film->age_rating,
-                    ])->values(),
-                    'harga_min' => $range['min'] ?? null,
-                    'harga_maks' => $range['max'] ?? null,
-                    'sold_out' => $this->isSoldOut($session),
-                    // Server-computed (WIB clock), so a device with a wrong clock cannot buy.
-                    'status' => $this->sessionStatus($session, $event),
-                ];
-            });
+        // Dates that actually have a session: the app picks the default date from
+        // these and prefetches the next one.
+        $sessionDates = $sessions
+            ->map(fn (Schedule $session) => $this->sessionDate($session))
+            ->unique()
+            ->values();
 
         return response()->json([
             'success' => true,
@@ -164,9 +115,118 @@ class EventApiController extends Controller
                 'sale_starts_at' => $event->sale_starts_at?->format('Y-m-d H:i:s'),
                 'penjualan_dibuka' => $this->salesOpen($event),
                 'status_event' => $this->eventStatus($event),
-                'sessions' => $sessions,
+                'tanggal_sesi' => $sessionDates,
+                // Metadata only. Sessions come from GET /events/{id}/sessions?tanggal=...
+                'sessions' => [],
             ],
         ]);
+    }
+
+    /**
+     * GET /api/v1/events/{id}/sessions?tanggal=YYYY-MM-DD
+     * One date at a time, so switching dates never re-downloads the whole festival.
+     */
+    public function sessions(Request $request, $id)
+    {
+        $event = Event::with('cinema')->find($id);
+
+        if (!$event || !$event->is_published) {
+            return response()->json(['success' => false, 'message' => 'Event tidak ditemukan.'], 404);
+        }
+
+        $tanggal = (string) $request->get('tanggal', '');
+        if (!$this->validIsoDate($tanggal)) {
+            return response()->json(['success' => false, 'message' => 'Tanggal tidak valid.'], 422);
+        }
+
+        $sessions = $this->eventSessions($event)
+            ->filter(fn (Schedule $session) => $this->sessionDate($session) === $tanggal)
+            ->map(fn (Schedule $session) => $this->formatSession($session, $event))
+            ->values();
+
+        return response()->json([
+            'success' => true,
+            'data' => $sessions,
+        ]);
+    }
+
+    /** Every session of the event, in show order, with the relations the card needs. */
+    private function eventSessions(Event $event)
+    {
+        return Schedule::with(['studio', 'festivalMovies', 'movie'])
+            ->where('event_id', $event->id)
+            ->orderBy('show_date')
+            ->orderBy('show_time')
+            ->get();
+    }
+
+    /** "Y-m-d" of a session's show_date (the column may be a date or a string). */
+    private function sessionDate(Schedule $session): string
+    {
+        return $session->show_date instanceof \DateTimeInterface
+            ? $session->show_date->format('Y-m-d')
+            : substr((string) $session->show_date, 0, 10);
+    }
+
+    private function validIsoDate(string $value): bool
+    {
+        return (bool) preg_match('/^\d{4}-\d{2}-\d{2}$/', $value);
+    }
+
+    /** One session card payload (same shape the app already renders). */
+    private function formatSession(Schedule $session, Event $event): array
+    {
+        $isSurprise = (bool) $session->is_surprise;
+        $films = $isSurprise ? collect() : $session->festivalMovies;
+        $range = $this->sessionPriceRange($session);
+
+        // Surprise: own duration column wins; legacy rows fall back to the line-up.
+        $duration = $isSurprise
+            ? $session->sessionDuration()
+            : (int) $films->sum(fn ($film) => (int) $film->duration);
+        if (!$isSurprise && $duration <= 0 && $session->movie) {
+            $duration = (int) $session->movie->duration;
+        }
+
+        // LSF classification comes from the session itself (not the film rating).
+        $age = $session->age_rating ?: null;
+
+        $firstFilm = $isSurprise ? null : ($films->first() ?: $session->movie);
+
+        return [
+            'id' => $session->id,
+            'starts_at' => $session->startsAt()->format('Y-m-d H:i:s'),
+            // Studio + venue line next to the show time on the session card.
+            'nama_studio' => $session->studio?->studio_name,
+            'tipe_studio' => $session->studio?->studio_type,
+            'lokasi' => $event->cinema?->city
+                ?: $event->cinema?->cinema_name
+                ?: $event->cinema?->address,
+            'judul_sesi' => $isSurprise
+                ? ($session->session_title ?: 'Film Kejutan')
+                : $session->session_title,
+            'poster_url' => $this->mediaUrl(
+                $isSurprise
+                    ? $session->poster_path
+                    : ($session->poster_path ?: $firstFilm?->default_poster_path)
+            ),
+            'durasi_total_menit' => $duration,
+            'usia' => $age,
+            'is_surprise' => $isSurprise,
+            'films' => $films->map(fn ($film) => [
+                'judul' => $film->title,
+                'sinopsis' => $film->synopsis,
+                'poster_url' => $this->mediaUrl($film->default_poster_path),
+                // Per-film length + LSF rating, same values the film detail shows.
+                'durasi_menit' => (int) $film->duration,
+                'usia' => $film->age_rating,
+            ])->values(),
+            'harga_min' => $range['min'] ?? null,
+            'harga_maks' => $range['max'] ?? null,
+            'sold_out' => $this->isSoldOut($session),
+            // Server-computed (WIB clock), so a device with a wrong clock cannot buy.
+            'status' => $this->sessionStatus($session, $event),
+        ];
     }
 
     /**
@@ -198,6 +258,8 @@ class EventApiController extends Controller
     public const STATUS_SOLD_OUT = 'sold_out';
     public const STATUS_NOT_OPEN = 'belum_dibuka';
     public const STATUS_FINISHED = 'selesai';
+    /** Online sales already closed (10 min before show time), same rule as the seat map. */
+    public const STATUS_CLOSED = 'ditutup';
 
     /**
      * Availability of a session, evaluated on the server clock (WIB):
@@ -224,6 +286,12 @@ class EventApiController extends Controller
 
         if ($this->isSoldOut($session)) {
             return self::STATUS_SOLD_OUT;
+        }
+
+        // Online sales stop 10 minutes before the show (ScheduleRules). Without
+        // this the card looked buyable while GET /seats/layout answered 422.
+        if (!$session->isOnlineOpen($now)) {
+            return self::STATUS_CLOSED;
         }
 
         return self::STATUS_AVAILABLE;

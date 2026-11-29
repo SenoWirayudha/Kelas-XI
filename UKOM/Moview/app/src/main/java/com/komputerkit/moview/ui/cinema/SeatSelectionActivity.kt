@@ -115,7 +115,12 @@ class SeatSelectionActivity : AppCompatActivity() {
 
             if (state.error != null) {
                 binding.tvSelectedSeats.text = state.error
+                binding.tvEmpty.text = state.error
+                binding.tvEmpty.visibility = View.VISIBLE
                 Log.e(logTag, "seatLayoutError=${state.error}")
+                // Say it out loud: this screen is usually reached from a show that
+                // just closed, and an empty grid alone reads like a bug.
+                android.widget.Toast.makeText(this, state.error, android.widget.Toast.LENGTH_LONG).show()
                 return@observe
             }
 

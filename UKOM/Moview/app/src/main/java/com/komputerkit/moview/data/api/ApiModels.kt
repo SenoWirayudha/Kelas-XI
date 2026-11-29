@@ -1064,6 +1064,7 @@ data class EventSessionDto(
     val status: String? = null,
     /** Studio + venue line next to the show time. */
     val nama_studio: String? = null,
+    val tipe_studio: String? = null,
     val lokasi: String? = null
 )
 
@@ -1087,6 +1088,8 @@ data class EventDetailDto(
     val penjualan_dibuka: Boolean? = null,
     /** Server-computed (WIB): coming_soon | berlangsung. */
     val status_event: String? = null,
+    /** Dates (YYYY-MM-DD) that actually have a session. */
+    val tanggal_sesi: List<String> = emptyList(),
     val sessions: List<EventSessionDto> = emptyList()
 )
 

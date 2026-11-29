@@ -637,32 +637,8 @@ class MovieRepository {
                     cinemaAddress = dto.alamat_bioskop,
                     saleStartsAt = dto.sale_starts_at,
                     salesOpen = dto.penjualan_dibuka ?: true,
-                    sessions = dto.sessions.map { s ->
-                        com.komputerkit.moview.data.model.EventSession(
-                            id = s.id,
-                            startsAt = s.starts_at,
-                            sessionTitle = s.judul_sesi,
-                            posterUrl = s.poster_url?.let { ServerConfig.fixUrl(it) },
-                            totalDurationMinutes = s.durasi_total_menit,
-                            ageRating = s.usia,
-                            isSurprise = s.is_surprise,
-                            films = s.films.map { f ->
-                                com.komputerkit.moview.data.model.EventFilm(
-                                    title = f.judul,
-                                    synopsis = f.sinopsis,
-                                    posterUrl = f.poster_url?.let { ServerConfig.fixUrl(it) },
-                                    durationMinutes = f.durasi_menit,
-                                    ageRating = f.usia
-                                )
-                            },
-                            minPrice = s.harga_min,
-                            maxPrice = s.harga_maks,
-                            soldOut = s.sold_out,
-                            status = s.status ?: if (s.sold_out) "sold_out" else "tersedia",
-                            studioName = s.nama_studio,
-                            location = s.lokasi
-                        )
-                    }
+                    availableDates = dto.tanggal_sesi,
+                    sessions = dto.sessions.map { it.toModel() }
                 )
             }
         } catch (e: Exception) {
@@ -670,6 +646,48 @@ class MovieRepository {
             null
         }
     }
+
+    /**
+     * Sessions of one date (YYYY-MM-DD). The screen fetches each date once and
+     * keeps it in memory, so switching dates is instant after the first look.
+     */
+    suspend fun getEventSessions(eventId: Int, date: String): List<com.komputerkit.moview.data.model.EventSession>? =
+        withContext(Dispatchers.IO) {
+            try {
+                val response = apiService.getEventSessions(eventId, date)
+                if (response.success) response.data.orEmpty().map { it.toModel() } else null
+            } catch (e: Exception) {
+                e.printStackTrace()
+                null
+            }
+        }
+
+    private fun com.komputerkit.moview.data.api.EventSessionDto.toModel() =
+        com.komputerkit.moview.data.model.EventSession(
+            id = id,
+            startsAt = starts_at,
+            sessionTitle = judul_sesi,
+            posterUrl = poster_url?.let { ServerConfig.fixUrl(it) },
+            totalDurationMinutes = durasi_total_menit,
+            ageRating = usia,
+            isSurprise = is_surprise,
+            films = films.map { f ->
+                com.komputerkit.moview.data.model.EventFilm(
+                    title = f.judul,
+                    synopsis = f.sinopsis,
+                    posterUrl = f.poster_url?.let { ServerConfig.fixUrl(it) },
+                    durationMinutes = f.durasi_menit,
+                    ageRating = f.usia
+                )
+            },
+            minPrice = harga_min,
+            maxPrice = harga_maks,
+            soldOut = sold_out,
+            status = status ?: if (sold_out) "sold_out" else "tersedia",
+            studioName = nama_studio,
+            studioType = tipe_studio,
+            location = lokasi
+        )
 
     suspend fun getReviewDetail(userId: Int, reviewId: Int): com.komputerkit.moview.data.api.ReviewDetailDto? = withContext(Dispatchers.IO) {
         try {

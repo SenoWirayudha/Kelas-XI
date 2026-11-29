@@ -309,6 +309,13 @@ interface MovieApiService {
     @GET("events/{id}")
     suspend fun getEventDetail(@Path("id") id: Int): ApiResponse<EventDetailDto>
 
+    /** Sessions of one date only, so switching dates never refetches the festival. */
+    @GET("events/{id}/sessions")
+    suspend fun getEventSessions(
+        @Path("id") id: Int,
+        @Query("tanggal") tanggal: String
+    ): ApiResponse<List<EventSessionDto>>
+
     @GET("users/{userId}/followers")
     suspend fun getUserFollowers(
         @Path("userId") userId: Int,

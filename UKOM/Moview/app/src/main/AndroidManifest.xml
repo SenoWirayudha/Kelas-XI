@@ -4,6 +4,10 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- "Use my location" on the city picker: coarse is enough to name the city. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+
     <!-- Android 11+ package visibility: without this, Instagram is invisible to
          getPackageInfo()/resolveActivity(), so the Stories share was wrongly reported
          as "app not installed" and silently fell back to saving to the gallery. -->

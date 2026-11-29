@@ -29,9 +29,18 @@ class EventSessionAdapter(
     private var selectedId: Int = -1
     private val expandedIds = mutableSetOf<Int>()
 
+    /**
+     * Selection change only re-binds the two affected rows (with a payload, so
+     * poster/price/text work is skipped). Rebinding the whole list on every tap
+     * was what made "Select Ticket" feel heavy.
+     */
     fun setSelected(id: Int) {
+        if (id == selectedId) return
+        val previousIndex = currentList.indexOfFirst { it.id == selectedId }
+        val newIndex = currentList.indexOfFirst { it.id == id }
         selectedId = id
-        notifyItemRangeChanged(0, itemCount)
+        if (previousIndex >= 0) notifyItemChanged(previousIndex, PAYLOAD_SELECTION)
+        if (newIndex >= 0) notifyItemChanged(newIndex, PAYLOAD_SELECTION)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): SessionViewHolder {
@@ -46,13 +55,28 @@ class EventSessionAdapter(
             toggleExpanded = { id ->
                 if (expandedIds.contains(id)) expandedIds.remove(id) else expandedIds.add(id)
                 val index = currentList.indexOfFirst { it.id == id }
-                if (index >= 0) notifyItemChanged(index)
+                if (index >= 0) notifyItemChanged(index, PAYLOAD_SYNOPSIS)
             }
         )
     }
 
     override fun onBindViewHolder(holder: SessionViewHolder, position: Int) {
         holder.bind(getItem(position))
+    }
+
+    /** Payload bind: only the touched part is updated, nothing is re-loaded. */
+    override fun onBindViewHolder(holder: SessionViewHolder, position: Int, payloads: List<Any>) {
+        val session = getItem(position)
+        if (payloads.isEmpty()) {
+            holder.bind(session)
+            return
+        }
+        if (payloads.contains(PAYLOAD_SELECTION)) {
+            holder.applySelectionOnly(session, isSelected = selectedId == session.id)
+        }
+        if (payloads.contains(PAYLOAD_SYNOPSIS)) {
+            holder.applySynopsisOnly(session, expandedIds.contains(session.id))
+        }
     }
 
     class SessionViewHolder(
@@ -155,6 +179,7 @@ class EventSessionAdapter(
                 binding.btnState.text = when (session.status) {
                     STATUS_SOLD_OUT -> "Sold out"
                     STATUS_NOT_OPEN -> "Belum Dibuka"
+                    STATUS_CLOSED -> "Penjualan Ditutup"
                     else -> "Selesai"
                 }
                 binding.btnState.isEnabled = false
@@ -173,6 +198,20 @@ class EventSessionAdapter(
             }
             binding.btnSelect.setOnClickListener(click)
             binding.cardSession.setOnClickListener(click)
+        }
+
+        /** Payload bind after a tap: only the selection chrome changes. */
+        fun applySelectionOnly(session: EventSession, isSelected: Boolean) {
+            animateSelection(isSelected, session.id)
+        }
+
+        /** Payload bind after Show/Hide: only the synopsis trimming changes. */
+        fun applySynopsisOnly(session: EventSession, expanded: Boolean) {
+            val synopsis = session.films.firstOrNull()?.synopsis ?: return
+            binding.tvSynopsis.maxLines = if (expanded) Int.MAX_VALUE else 2
+            binding.tvSynopsis.ellipsize = if (expanded) null else TextUtils.TruncateAt.END
+            binding.tvShow.text = if (expanded) "Hide" else "Show"
+            binding.tvSynopsis.text = synopsis
         }
 
         /**
@@ -243,13 +282,22 @@ class EventSessionAdapter(
         const val STATUS_AVAILABLE = "tersedia"
         const val STATUS_SOLD_OUT = "sold_out"
         const val STATUS_NOT_OPEN = "belum_dibuka"
+        /** Online sales closed (10 minutes before show time). */
+        const val STATUS_CLOSED = "ditutup"
 
         /** 180ms matches the app's decelerate selection transitions. */
         private const val SELECT_DURATION = 180L
 
+        /** Partial-bind payloads: tap/expand must not reload posters or prices. */
+        const val PAYLOAD_SELECTION = "selection"
+        const val PAYLOAD_SYNOPSIS = "synopsis"
+
+        /** Created once: NumberFormat construction per bind showed up in traces. */
+        private val PRICE_FORMAT: NumberFormat = NumberFormat.getNumberInstance(Locale("id", "ID"))
+
         fun formatRange(min: Double?, max: Double?): String {
             if (min == null) return "-"
-            val formatter = NumberFormat.getNumberInstance(Locale("id", "ID"))
+            val formatter = PRICE_FORMAT
             val low = "Rp ${formatter.format(min)}"
             if (max == null || max <= min) return low
             return "$low – Rp ${formatter.format(max)}"

@@ -102,13 +102,21 @@ class OrderSummaryActivity : AppCompatActivity() {
 
         binding.tvMovieTitle.text = booking.movieTitle
         binding.tvAgeRating.text = booking.movieAgeRating
-        binding.tvCinemaStudio.text = "${booking.cinemaName}, ${booking.studioName}"
+        // Venue, then studio when the session knows it (festival sessions used to
+        // arrive without one, which left a dangling comma).
+        val venueParts = listOf(booking.cinemaName, booking.studioName)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+        binding.tvCinemaStudio.text = venueParts.joinToString(", ")
         binding.tvShowDatetime.text = "${booking.showDate}, ${booking.showTime}"
         applyBrandBadge(booking.serviceName.ifBlank { booking.cinemaName })
 
         val seatLabel = if (seatCount > 1) "$seatCount TIKET" else "1 TIKET"
         binding.tvTicketCount.text = seatLabel
-        binding.tvSeatLabel.text = "KURSI $seatsLabel (${booking.studioType})"
+        // "KURSI A6" — the type suffix only when it is known (no empty "( )").
+        val studioType = booking.studioType.trim()
+        binding.tvSeatLabel.text =
+            if (studioType.isEmpty()) "KURSI $seatsLabel" else "KURSI $seatsLabel ($studioType)"
         binding.tvTicketPrice.text = "Rp${fmt.format(extraTotal)}"
         binding.tvServiceCharge.text = "Rp${fmt.format(booking.serviceCharge)} x $seatCount"
 

@@ -5,6 +5,7 @@
     android:id="@+id/card_session"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:layout_marginHorizontal="16dp"
     android:layout_marginBottom="12dp"
     app:cardBackgroundColor="#1A1F29"
     app:cardCornerRadius="16dp"

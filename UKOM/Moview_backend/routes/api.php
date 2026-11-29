@@ -201,6 +201,8 @@ Route::prefix('v1')->group(function () {
     Route::get('/events', [\App\Http\Controllers\Api\EventApiController::class, 'index']);
     Route::get('/events/sessions/{sessionId}/status', [\App\Http\Controllers\Api\EventApiController::class, 'sessionStatusCheck'])->where('sessionId', '[0-9]+');
     Route::get('/events/{id}', [\App\Http\Controllers\Api\EventApiController::class, 'show'])->where('id', '[0-9]+');
+    // One date at a time: switching dates never re-downloads the whole festival.
+    Route::get('/events/{id}/sessions', [\App\Http\Controllers\Api\EventApiController::class, 'sessions'])->where('id', '[0-9]+');
 
     Route::get('/schedules', [ScheduleController::class, 'index']);
     Route::get('/seats/layout', [SeatController::class, 'layout']);

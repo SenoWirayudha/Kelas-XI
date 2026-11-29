@@ -40,6 +40,8 @@ data class EventSession(
     val status: String = "tersedia",
     /** Studio name shown next to the show time on the session card. */
     val studioName: String? = null,
+    /** Studio type ("Regular", "Premiere", …) for the order summary. */
+    val studioType: String? = null,
     /** Cinema city/name shown with the pin on the session card. */
     val location: String? = null
 )
@@ -57,5 +59,7 @@ data class EventDetail(
     val saleStartsAt: String?,
     /** Server-computed (WIB): false while the sale window has not opened yet. */
     val salesOpen: Boolean = true,
-    val sessions: List<EventSession>
+    /** Dates (YYYY-MM-DD) that actually have a session; used for the default tab. */
+    val availableDates: List<String> = emptyList(),
+    val sessions: List<EventSession> = emptyList()
 )

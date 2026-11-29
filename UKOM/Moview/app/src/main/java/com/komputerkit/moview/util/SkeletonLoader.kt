@@ -80,6 +80,17 @@ object SkeletonLoader {
         })
     }
 
+    /**
+     * Stops the shimmer but leaves the container as it is. Used by list-item
+     * skeletons, where the same view is reused for the "empty" state.
+     */
+    fun stop(container: View) {
+        active.remove(container)?.let { previous ->
+            previous.animator.cancel()
+            previous.shimmers.forEach { it.setPhase(0f) }
+        }
+    }
+
     /** Fade the skeleton out and reveal the real [content] views. */
     fun hide(container: View, vararg content: View) {
         active.remove(container)?.let { previous ->

@@ -68,6 +68,20 @@ class SeatSelectionViewModel(application: Application) : AndroidViewModel(applic
                         )
                     )
                 }
+            } catch (e: retrofit2.HttpException) {
+                // 422 = the server refused this schedule (online sales closed,
+                // 10 minutes before show time). Show it in words, not "HTTP 422".
+                Log.e(logTag, "loadSeatLayout http ${e.code()}", e)
+                _uiState.postValue(
+                    (_uiState.value ?: SeatSelectionUiState()).copy(
+                        isLoading = false,
+                        error = if (e.code() == 422) {
+                            "Penjualan sesi ini sudah ditutup."
+                        } else {
+                            "Gagal memuat denah kursi (${e.code()})."
+                        }
+                    )
+                )
             } catch (e: Exception) {
                 Log.e(logTag, "loadSeatLayout exception: ${e.message}", e)
                 _uiState.postValue(

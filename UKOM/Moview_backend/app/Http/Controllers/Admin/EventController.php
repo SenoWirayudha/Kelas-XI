@@ -388,14 +388,14 @@ class EventController extends Controller
             'is_surprise' => 'nullable|boolean',
             'duration' => 'nullable|integer|min:1|max:600',
             'poster' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
-            'ticket_price' => 'required|numeric|min:0',
+            'ticket_price' => 'required|numeric|min:1',
             'quota' => 'nullable|integer|min:1',
             'movies' => 'nullable|array',
             'movies.*' => 'integer|exists:movies,id',
         ], [
             'duration.required' => 'Durasi sesi wajib diisi (menit).',
             'duration.min' => 'Durasi sesi minimal 1 menit.',
-            'ticket_price.min' => 'Harga tiket tidak boleh negatif.',
+            'ticket_price.min' => 'Harga tiket minimal Rp 1.',
             'quota.min' => 'Kuota minimal 1.',
         ]);
 
