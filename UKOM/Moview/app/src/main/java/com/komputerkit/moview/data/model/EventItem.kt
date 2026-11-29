@@ -18,7 +18,11 @@ data class EventItem(
 data class EventFilm(
     val title: String,
     val synopsis: String?,
-    val posterUrl: String?
+    val posterUrl: String?,
+    /** Length in minutes (shown as "158m" on the session line). */
+    val durationMinutes: Int = 0,
+    /** Film age rating ("R", "13+"); fallback when the session has none. */
+    val ageRating: String? = null
 )
 
 data class EventSession(
@@ -33,7 +37,11 @@ data class EventSession(
     val minPrice: Double?,
     val maxPrice: Double?,
     val soldOut: Boolean,
-    val status: String = "tersedia"
+    val status: String = "tersedia",
+    /** Studio name shown next to the show time on the session card. */
+    val studioName: String? = null,
+    /** Cinema city/name shown with the pin on the session card. */
+    val location: String? = null
 )
 
 data class EventDetail(
@@ -44,6 +52,8 @@ data class EventDetail(
     val startDate: String,
     val endDate: String,
     val cinemaName: String?,
+    /** Street address of the venue, shown under its name in the header. */
+    val cinemaAddress: String? = null,
     val saleStartsAt: String?,
     /** Server-computed (WIB): false while the sale window has not opened yet. */
     val salesOpen: Boolean = true,

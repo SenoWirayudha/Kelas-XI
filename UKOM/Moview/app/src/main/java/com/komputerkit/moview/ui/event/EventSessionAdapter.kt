@@ -82,14 +82,23 @@ class EventSessionAdapter(
             val isMulti = session.films.size > 1
             val synopsis = session.films.firstOrNull()?.synopsis
 
+            // One secondary line: jam tayang · studio · durasi · umur.
+            // Empty parts (and their separators) are skipped; long text is
+            // ellipsized because the row is single-line.
+            val firstFilm = session.films.firstOrNull()
+            // Festival classification first ("13+", "17+", "21+"); the film's own
+            // rating is only a fallback when the session has none.
+            val age = session.ageRating?.takeIf { it.isNotBlank() }
+                ?: firstFilm?.ageRating?.takeIf { it.isNotBlank() }
             val metaParts = buildList {
-                EventSessionAdapter.formatSessionTime(session.startsAt).takeIf { it.isNotBlank() }?.let { add(it) }
-                if (session.totalDurationMinutes > 0) {
-                    add("${session.totalDurationMinutes} Menit")
-                }
-                session.ageRating?.takeIf { it.isNotBlank() }?.let { add(it) }
+                EventSessionAdapter.formatSessionTime(session.startsAt)
+                    .takeIf { it.isNotBlank() }?.let { add(it) }
+                session.studioName?.takeIf { it.isNotBlank() }?.let { add(it) }
+                // Same "158m" shape the film detail uses for a runtime.
+                session.totalDurationMinutes.takeIf { it > 0 }?.let { add("${it}m") }
+                age?.let { add(it) }
             }
-            binding.tvMeta.text = metaParts.joinToString(" • ")
+            binding.tvMeta.text = metaParts.joinToString(" · ")
             binding.tvMeta.visibility = if (metaParts.isEmpty()) View.GONE else View.VISIBLE
 
             // 21+ sessions require an ID check at the door.

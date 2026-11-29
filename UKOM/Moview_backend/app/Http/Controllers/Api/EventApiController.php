@@ -117,6 +117,11 @@ class EventApiController extends Controller
                 return [
                     'id' => $session->id,
                     'starts_at' => $session->startsAt()->format('Y-m-d H:i:s'),
+                    // Studio + venue line next to the show time on the session card.
+                    'nama_studio' => $session->studio?->studio_name,
+                    'lokasi' => $event->cinema?->city
+                        ?: $event->cinema?->cinema_name
+                        ?: $event->cinema?->address,
                     'judul_sesi' => $isSurprise
                         ? ($session->session_title ?: 'Film Kejutan')
                         : $session->session_title,
@@ -132,6 +137,9 @@ class EventApiController extends Controller
                         'judul' => $film->title,
                         'sinopsis' => $film->synopsis,
                         'poster_url' => $this->mediaUrl($film->default_poster_path),
+                        // Per-film length + LSF rating, same values the film detail shows.
+                        'durasi_menit' => (int) $film->duration,
+                        'usia' => $film->age_rating,
                     ])->values(),
                     'harga_min' => $range['min'] ?? null,
                     'harga_maks' => $range['max'] ?? null,
@@ -151,6 +159,8 @@ class EventApiController extends Controller
                 'tanggal_mulai' => $event->start_date->format('Y-m-d'),
                 'tanggal_selesai' => $event->end_date->format('Y-m-d'),
                 'nama_bioskop' => $event->cinema?->cinema_name,
+                // Street address, shown under the venue name in the header.
+                'alamat_bioskop' => $event->cinema?->address,
                 'sale_starts_at' => $event->sale_starts_at?->format('Y-m-d H:i:s'),
                 'penjualan_dibuka' => $this->salesOpen($event),
                 'status_event' => $this->eventStatus($event),

@@ -634,6 +634,7 @@ class MovieRepository {
                     startDate = dto.tanggal_mulai,
                     endDate = dto.tanggal_selesai,
                     cinemaName = dto.nama_bioskop,
+                    cinemaAddress = dto.alamat_bioskop,
                     saleStartsAt = dto.sale_starts_at,
                     salesOpen = dto.penjualan_dibuka ?: true,
                     sessions = dto.sessions.map { s ->
@@ -649,13 +650,17 @@ class MovieRepository {
                                 com.komputerkit.moview.data.model.EventFilm(
                                     title = f.judul,
                                     synopsis = f.sinopsis,
-                                    posterUrl = f.poster_url?.let { ServerConfig.fixUrl(it) }
+                                    posterUrl = f.poster_url?.let { ServerConfig.fixUrl(it) },
+                                    durationMinutes = f.durasi_menit,
+                                    ageRating = f.usia
                                 )
                             },
                             minPrice = s.harga_min,
                             maxPrice = s.harga_maks,
                             soldOut = s.sold_out,
-                            status = s.status ?: if (s.sold_out) "sold_out" else "tersedia"
+                            status = s.status ?: if (s.sold_out) "sold_out" else "tersedia",
+                            studioName = s.nama_studio,
+                            location = s.lokasi
                         )
                     }
                 )

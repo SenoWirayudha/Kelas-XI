@@ -22,7 +22,6 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal">
-
             <androidx.cardview.widget.CardView
                 android:layout_width="56dp"
                 android:layout_height="84dp"
@@ -57,14 +56,17 @@
                     android:textStyle="bold"
                     tools:text="Short Films Session" />
 
+                <!-- One secondary line: time · studio · duration · age -->
                 <TextView
                     android:id="@+id/tv_meta"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp"
-                    tools:text="123 Menit • 18+" />
+                    tools:text="13:00 · Premiere · 158m · 13+" />
 
                 <!-- 21+ ID check warning (only for sessions classified 21+) -->
                 <LinearLayout

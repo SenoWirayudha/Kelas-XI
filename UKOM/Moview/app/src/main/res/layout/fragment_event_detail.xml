@@ -193,9 +193,26 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
                         android:textColor="@color/white"
                         android:textSize="14sp"
-                        tools:text="Grand Indonesia CGV" />
+                        android:textStyle="bold"
+                        tools:text="Empire XXI" />
+
+                    <!-- Street address under the venue name (max 2 lines). -->
+                    <TextView
+                        android:id="@+id/tv_address"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:ellipsize="end"
+                        android:maxLines="2"
+                        android:textColor="#C9D4E8"
+                        android:textSize="12sp"
+                        android:visibility="gone"
+                        tools:text="Jl. Sudirman No. 1, Jakarta Pusat"
+                        tools:visibility="visible" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -244,10 +261,9 @@
                 android:id="@+id/rv_sessions"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="12dp"
                 android:clipToPadding="false"
                 android:paddingHorizontal="16dp"
-                android:paddingTop="16dp"
                 android:paddingBottom="4dp" />
 
             <TextView

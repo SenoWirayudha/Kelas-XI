@@ -96,10 +96,20 @@ class EventDetailFragment : Fragment() {
 
             detail = data
             binding.tvTitle.text = data.title
-            binding.tvDescription.text = data.description.orEmpty()
-            setupDescriptionToggle(data.description.orEmpty())
+            // No description: hide the view outright (GONE removes its margin too,
+            // so no empty gap is left under the title).
+            val description = data.description.orEmpty().trim()
+            binding.tvDescription.text = description
+            binding.tvDescription.visibility = if (description.isEmpty()) View.GONE else View.VISIBLE
+            setupDescriptionToggle(description)
             binding.tvDateRange.text = "${formatLong(data.startDate)} - ${formatLong(data.endDate)}"
+            // Venue name is the main line, its street address sits underneath.
             binding.tvCinema.text = data.cinemaName.orEmpty()
+            binding.tvCinema.visibility =
+                if (data.cinemaName.isNullOrBlank()) View.GONE else View.VISIBLE
+            val address = data.cinemaAddress.orEmpty().trim()
+            binding.tvAddress.text = address
+            binding.tvAddress.visibility = if (address.isEmpty()) View.GONE else View.VISIBLE
 
             // Same wording as the event card; hidden once sales are open.
             val saleNotice = if (data.salesOpen) null else EventCardAdapter.formatSaleStart(data.saleStartsAt)
@@ -119,6 +129,9 @@ class EventDetailFragment : Fragment() {
         binding.tvDescription.ellipsize = TextUtils.TruncateAt.END
         binding.tvDescToggle.text = "Show"
         binding.tvDescToggle.visibility = View.GONE
+
+        // Nothing to expand when the festival has no description.
+        if (text.isBlank()) return
 
         binding.tvDescription.post {
             if (_binding == null) return@post

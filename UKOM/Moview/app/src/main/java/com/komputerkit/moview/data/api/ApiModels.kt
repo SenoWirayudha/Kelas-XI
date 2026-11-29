@@ -1043,7 +1043,9 @@ data class EventDto(
 data class EventFilmDto(
     val judul: String,
     val sinopsis: String?,
-    val poster_url: String?
+    val poster_url: String?,
+    val durasi_menit: Int = 0,
+    val usia: String? = null
 )
 
 data class EventSessionDto(
@@ -1059,7 +1061,10 @@ data class EventSessionDto(
     val harga_maks: Double? = null,
     val sold_out: Boolean = false,
     /** tersedia | sold_out | belum_dibuka | selesai (computed on the server clock, WIB). */
-    val status: String? = null
+    val status: String? = null,
+    /** Studio + venue line next to the show time. */
+    val nama_studio: String? = null,
+    val lokasi: String? = null
 )
 
 data class EventSessionStatusDto(
@@ -1076,6 +1081,7 @@ data class EventDetailDto(
     val tanggal_mulai: String,
     val tanggal_selesai: String,
     val nama_bioskop: String?,
+    val alamat_bioskop: String? = null,
     val sale_starts_at: String?,
     /** Server-computed (WIB): false while the sale window has not opened yet. */
     val penjualan_dibuka: Boolean? = null,
