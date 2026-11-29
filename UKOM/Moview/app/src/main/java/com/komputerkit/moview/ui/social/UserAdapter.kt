@@ -41,12 +41,14 @@ class UserAdapter(
         fun bind(user: UserProfile) {
             binding.tvUsername.text = user.username
 
-            if (user.bio != null && user.bio.isNotEmpty()) {
-                binding.tvBio.text = user.bio
-                binding.tvBio.visibility = View.VISIBLE
-            } else {
-                binding.tvBio.visibility = View.GONE
-            }
+            // Bio is stored with the review markup: render it, but keep the row's
+            // own tap target intact (no link interception in a list item).
+            val bioVisible = com.komputerkit.moview.util.HtmlText.renderBioInto(
+                binding.tvBio,
+                user.bio,
+                clickableLinks = false
+            )
+            binding.tvBio.visibility = if (bioVisible) View.VISIBLE else View.GONE
 
             binding.ivAvatar.loadProfilePhoto(user.avatarUrl)
 

@@ -339,6 +339,24 @@
                     android:textSize="@dimen/edit_field_text" />
             </com.google.android.material.card.MaterialCardView>
 
+            <!-- Same rich-text toolbar as the review editor, tucked right under the
+                 bio box (6dp gap) and as wide as the box. -->
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                app:cardBackgroundColor="@color/dark_card"
+                app:cardCornerRadius="@dimen/corner_control"
+                app:cardElevation="0dp"
+                app:strokeWidth="0dp">
+
+                <include
+                    android:id="@+id/toolbar_bio"
+                    layout="@layout/view_rich_text_toolbar"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+            </com.google.android.material.card.MaterialCardView>
+
             <!-- Location -->
             <TextView
                 android:layout_width="wrap_content"

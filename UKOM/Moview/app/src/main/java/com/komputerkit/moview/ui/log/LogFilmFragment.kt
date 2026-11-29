@@ -29,6 +29,7 @@ import com.komputerkit.moview.R
 import com.komputerkit.moview.ui.common.AppBottomSheet
 import com.komputerkit.moview.util.showSnackbar
 import com.komputerkit.moview.util.SnackbarType
+import com.komputerkit.moview.util.RichTextEditor
 import com.komputerkit.moview.util.applyInterButtons
 import com.komputerkit.moview.databinding.FragmentLogFilmBinding
 import com.komputerkit.moview.util.loadPoster
@@ -445,19 +446,19 @@ class LogFilmFragment : Fragment() {
             showDatePicker()
         }
         
-        binding.btnBold.setOnClickListener {
+        binding.toolbarFormatting.btnBold.setOnClickListener {
             applyStyleSpan(android.graphics.Typeface.BOLD)
         }
         
-        binding.btnItalic.setOnClickListener {
+        binding.toolbarFormatting.btnItalic.setOnClickListener {
             applyStyleSpan(android.graphics.Typeface.ITALIC)
         }
         
-        binding.btnUnderline.setOnClickListener {
+        binding.toolbarFormatting.btnUnderline.setOnClickListener {
             applyUnderlineSpan()
         }
         
-        binding.btnLink.setOnClickListener {
+        binding.toolbarFormatting.btnLink.setOnClickListener {
             showAddLinkDialog()
         }
     }
@@ -543,62 +544,15 @@ class LogFilmFragment : Fragment() {
     }
     
     private fun applyStyleSpan(style: Int) {
-        val editText = binding.etReview
-        val start = editText.selectionStart
-        val end = editText.selectionEnd
-        
-        if (start == end) {
+        if (!RichTextEditor.applyStyle(binding.etReview, style)) {
             showSnackbar("Please select text first", SnackbarType.ERROR)
-            return
         }
-        
-        val spannable = editText.text as? SpannableStringBuilder ?: SpannableStringBuilder(editText.text)
-        
-        val existingSpans = spannable.getSpans(start, end, StyleSpan::class.java)
-        val hasStyle = existingSpans.any { it.style == style }
-        
-        if (hasStyle) {
-            existingSpans.filter { it.style == style }.forEach { spannable.removeSpan(it) }
-        } else {
-            spannable.setSpan(
-                StyleSpan(style),
-                start,
-                end,
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-            )
-        }
-        
-        editText.setText(spannable)
-        editText.setSelection(start, end)
     }
     
     private fun applyUnderlineSpan() {
-        val editText = binding.etReview
-        val start = editText.selectionStart
-        val end = editText.selectionEnd
-        
-        if (start == end) {
+        if (!RichTextEditor.applyUnderline(binding.etReview)) {
             showSnackbar("Please select text first", SnackbarType.ERROR)
-            return
         }
-        
-        val spannable = editText.text as? SpannableStringBuilder ?: SpannableStringBuilder(editText.text)
-        
-        val existingSpans = spannable.getSpans(start, end, UnderlineSpan::class.java)
-        
-        if (existingSpans.isNotEmpty()) {
-            existingSpans.forEach { spannable.removeSpan(it) }
-        } else {
-            spannable.setSpan(
-                UnderlineSpan(),
-                start,
-                end,
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-            )
-        }
-        
-        editText.setText(spannable)
-        editText.setSelection(start, end)
     }
     
     private fun showAddLinkDialog() {
@@ -637,29 +591,7 @@ class LogFilmFragment : Fragment() {
                     title = fullUrl
                 }
 
-                val spannable = editText.text as? SpannableStringBuilder ?: SpannableStringBuilder(editText.text)
-
-                if (start != end) {
-                    spannable.replace(start, end, title)
-                    spannable.setSpan(
-                        URLSpan(fullUrl),
-                        start,
-                        start + title.length,
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                    )
-                    editText.setText(spannable)
-                    editText.setSelection(start + title.length)
-                } else {
-                    spannable.insert(start, title)
-                    spannable.setSpan(
-                        URLSpan(fullUrl),
-                        start,
-                        start + title.length,
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                    )
-                    editText.setText(spannable)
-                    editText.setSelection(start + title.length)
-                }
+                RichTextEditor.insertLink(editText, fullUrl, title)
                 true
             }
         }

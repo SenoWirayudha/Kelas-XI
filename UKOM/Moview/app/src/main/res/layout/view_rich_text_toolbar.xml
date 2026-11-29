@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Rich-text formatting toolbar (bold / italic / underline / link).
+    Shared by the review editor and the profile bio editor so both offer exactly
+    the same styles and look.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/toolbar_formatting"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="#0D1117"
+    android:gravity="start|center_vertical"
+    android:orientation="horizontal"
+    android:padding="8dp">
+
+    <ImageButton
+        android:id="@+id/btn_bold"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="Bold"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_format_bold"
+        app:tint="@color/text_secondary" />
+
+    <ImageButton
+        android:id="@+id/btn_italic"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="Italic"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_format_italic"
+        app:tint="@color/text_secondary" />
+
+    <ImageButton
+        android:id="@+id/btn_underline"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="Underline"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_format_underline"
+        app:tint="@color/text_secondary" />
+
+    <ImageButton
+        android:id="@+id/btn_link"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="Insert Link"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_link"
+        app:tint="@color/text_secondary" />
+
+</LinearLayout>

@@ -33,6 +33,8 @@ import com.google.android.gms.auth.api.signin.GoogleSignInClient
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException
 import com.komputerkit.moview.ui.common.AppBottomSheet
+import com.komputerkit.moview.util.HtmlText
+import com.komputerkit.moview.util.RichTextEditor
 import com.komputerkit.moview.util.loadProfilePhoto
 import com.komputerkit.moview.R
 import com.komputerkit.moview.data.repository.AuthRepository
@@ -122,6 +124,9 @@ class EditProfileFragment : Fragment() {
                 showSnackbar("Login Google dibatalkan", SnackbarType.INFO)
             }
         }
+
+    /** Bio HTML currently rendered into the editor (guards re-binding). */
+    private var appliedBioHtml: String? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -325,7 +330,13 @@ class EditProfileFragment : Fragment() {
             viewModel.uiState.collect { state ->
                 // Update UI
                 binding.etUsername.setText(state.username)
-                binding.etBio.setText(state.bio)
+                // Bio is stored as the same styled HTML as a review: decode it so the
+                // editor shows the formatting, and only re-set when it really changed
+                // (otherwise every emission would reset the cursor).
+                if (state.bio != appliedBioHtml) {
+                    appliedBioHtml = state.bio
+                    binding.etBio.setText(HtmlText.decode(state.bio))
+                }
                 binding.etLocation.setText(state.location)
                 binding.etSocialLink.setText(state.socialLink)
                 
@@ -585,6 +596,7 @@ class EditProfileFragment : Fragment() {
     }
 
     private fun setupClickListeners() {
+        setupBioEditor()
         binding.btnBack.setOnClickListener {
             findNavController().navigateUp()
         }
@@ -685,7 +697,9 @@ class EditProfileFragment : Fragment() {
         if (isSavingProfile) return
 
         val username = binding.etUsername.text.toString()
-        val bio = binding.etBio.text.toString()
+        // Stored as HTML exactly like a review; the limit counts typed characters only.
+        val bio = RichTextEditor.toHtml(binding.etBio.text)
+        val bioPlainLength = RichTextEditor.plainLength(bio)
         val location = binding.etLocation.text.toString()
         val socialLinkInput = binding.etSocialLink.text.toString()
         
@@ -696,6 +710,10 @@ class EditProfileFragment : Fragment() {
         }
         if (username.length > 20) {
             showSnackbar("Username maksimal 20 karakter", SnackbarType.ERROR)
+            return
+        }
+        if (bioPlainLength > BIO_MAX_LENGTH) {
+            showSnackbar("Bio maksimal $BIO_MAX_LENGTH karakter", SnackbarType.ERROR)
             return
         }
 
@@ -771,6 +789,75 @@ class EditProfileFragment : Fragment() {
     
     /** Tab header (Profil / Setting) + the Setting rows. Visibility is toggled
      *  only, so unsaved profile edits survive a tab switch. */
+    /** Same toolbar/behaviour as the review editor, applied to the bio field. */
+    private fun setupBioEditor() {
+        binding.toolbarBio.btnBold.setOnClickListener {
+            if (!RichTextEditor.applyStyle(binding.etBio, Typeface.BOLD)) {
+                showSnackbar("Pilih teks dulu untuk diberi format", SnackbarType.ERROR)
+            }
+        }
+        binding.toolbarBio.btnItalic.setOnClickListener {
+            if (!RichTextEditor.applyStyle(binding.etBio, Typeface.ITALIC)) {
+                showSnackbar("Pilih teks dulu untuk diberi format", SnackbarType.ERROR)
+            }
+        }
+        binding.toolbarBio.btnUnderline.setOnClickListener {
+            if (!RichTextEditor.applyUnderline(binding.etBio)) {
+                showSnackbar("Pilih teks dulu untuk diberi format", SnackbarType.ERROR)
+            }
+        }
+        binding.toolbarBio.btnLink.setOnClickListener {
+            showBioLinkDialog()
+        }
+
+        // Keep the bio box AND its toolbar above the keyboard: when the field gains
+        // focus the scroll view brings the combined area into view.
+        binding.etBio.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus) {
+                binding.toolbarBio.root.postDelayed({
+                    if (_binding == null) return@postDelayed
+                    val rect = android.graphics.Rect(
+                        0,
+                        -binding.etBio.height - 8,
+                        binding.toolbarBio.root.width,
+                        binding.toolbarBio.root.height
+                    )
+                    binding.toolbarBio.root.requestRectangleOnScreen(rect, true)
+                }, 250L)
+            }
+        }
+    }
+
+    /** Link dialog identical to the review editor's. */
+    private fun showBioLinkDialog() {
+        val dialogView = layoutInflater.inflate(R.layout.dialog_add_link, null)
+        val etUrl = dialogView.findViewById<android.widget.EditText>(R.id.et_url)
+        val etTitle = dialogView.findViewById<android.widget.EditText>(R.id.et_link_title)
+
+        val editText = binding.etBio
+        val start = editText.selectionStart
+        val end = editText.selectionEnd
+        if (start != end && start >= 0) {
+            etTitle.setText(editText.text.substring(start, end))
+        }
+
+        AppBottomSheet.custom(
+            context = requireContext(),
+            title = "Tambah Link",
+            content = dialogView,
+            primaryText = "Sisipkan"
+        ) {
+            val url = etUrl.text.toString().trim()
+            if (url.isEmpty()) {
+                showSnackbar("URL wajib diisi", SnackbarType.ERROR)
+                false
+            } else {
+                RichTextEditor.insertLink(editText, url, etTitle.text.toString().trim())
+                true
+            }
+        }
+    }
+
     private fun setupSettingsTab() {
         binding.tabProfil.setOnClickListener { switchTab(showSettings = false) }
         binding.tabSetting.setOnClickListener { switchTab(showSettings = true) }
@@ -1418,5 +1505,8 @@ class EditProfileFragment : Fragment() {
     private companion object {
         // Swipe behaviour lives in PagerSwipeGesture (same feel as the ticket-history pager).
         const val KEY_ACCOUNT_INFO_EXPANDED = "account_info_expanded"
+
+        /** Bio limit, counted on the typed text (markup excluded). */
+        const val BIO_MAX_LENGTH = 500
     }
 }

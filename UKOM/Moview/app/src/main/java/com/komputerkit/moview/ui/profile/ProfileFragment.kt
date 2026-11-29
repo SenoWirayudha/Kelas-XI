@@ -328,11 +328,13 @@ class ProfileFragment : Fragment() {
         }
 
         viewModel.bio.observe(viewLifecycleOwner) { bio ->
-            binding.tvBio.text = bio
-            // Hide bio section if empty
-            binding.tvBio.visibility = if (bio.isNullOrBlank()) View.GONE else View.VISIBLE
+            // Same renderer as the review text: bold / italic / underline / tappable
+            // links, while legacy plain-text bios keep showing verbatim.
+            val visible =
+                com.komputerkit.moview.util.HtmlText.renderBioInto(binding.tvBio, bio)
+            binding.tvBio.visibility = if (visible) View.VISIBLE else View.GONE
         }
-        
+
         viewModel.location.observe(viewLifecycleOwner) { location ->
             binding.tvLocation.text = location
             // Hide location row (icon + text) if empty

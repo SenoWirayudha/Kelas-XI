@@ -159,7 +159,9 @@ class ProfileController extends Controller
                         // written by the old derive-on-save code still look
                         // custom until they are cleaned (see the SQL reset).
                         'backdrop_is_custom' => $customBackdropPath !== null,
-                        'bio' => $profile && !empty($profile->bio) ? $profile->bio : '',
+                        'bio' => $profile && !empty($profile->bio)
+                            ? $this->normalizeStoredBio($profile->bio)
+                            : '',
                         'location' => $profile && !empty($profile->location) ? $profile->location : '',
                         'social_link' => $profile && !empty($profile->social_link) ? $profile->social_link : ''
                     ],
@@ -475,6 +477,79 @@ class ProfileController extends Controller
     }
 
     /**
+     * Bio keeps only the formatting the app's editor can produce
+     * (bold / italic / underline / links / line breaks). Everything else is
+     * dropped: no scripts, no styles, no event handlers, no javascript: URLs.
+     */
+    private function sanitizeBio($bio): ?string
+    {
+        if ($bio === null) {
+            return null;
+        }
+
+        $text = (string) $bio;
+        if (trim($text) === '') {
+            return '';
+        }
+
+        // Drop whole script/style blocks first, then allow-list the tags the editor can produce.
+        $text = preg_replace('#<(script|style)[^>]*>.*?</>#is', '', $text) ?? $text;
+        $text = strip_tags($text, '<b><strong><i><em><u><a><br>');
+
+        // Drop inline event handlers (onclick, onerror, ...) and any javascript: URL.
+        $text = preg_replace('/\son[a-z]+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $text) ?? $text;
+        $text = preg_replace('/javascript\s*:/i', '', $text) ?? $text;
+
+        // Rebuild anchors: keep only http(s) targets, discard every other attribute.
+        $text = preg_replace_callback(
+            '/<a\b([^>]*)>/i',
+            function ($matches) {
+                $attributes = $matches[1] ?? '';
+                if (preg_match('/href\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))/i', $attributes, $href)) {
+                    $url = trim($href[1] !== '' ? $href[1] : ($href[2] !== '' ? $href[2] : ($href[3] ?? '')));
+                    if (preg_match('#^https?://#i', $url)) {
+                        return '<a href="' . e($url) . '">';
+                    }
+                }
+                return '<a>';
+            },
+            $text
+        ) ?? $text;
+
+        return trim($text);
+    }
+
+    /**
+     * Bios are stored as raw allow-listed HTML. Rows written by older clients were
+     * saved entity-escaped ("&lt;b&gt;"), which would reach the app as literal tags:
+     * decode those once and re-sanitise, so every read returns clean HTML.
+     */
+    private function normalizeStoredBio($bio): string
+    {
+        $text = (string) $bio;
+
+        if (str_contains($text, '&lt;')) {
+            $decoded = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            if (preg_match('#</?(?:b|strong|i|em|u|a|br)(?=[\s/>])#i', $decoded)) {
+                return $this->sanitizeBio($decoded) ?? '';
+            }
+        }
+
+        return $text;
+    }
+
+    /** Visible characters of a bio, markup excluded (used for the length limit). */
+    private function plainBio(?string $bio): string
+    {
+        if ($bio === null || $bio === '') {
+            return '';
+        }
+
+        $text = preg_replace('#<br\s*/?>#i', "\n", $bio) ?? $bio;
+        return trim(html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+    }
+
+    /**
      * Update user profile
      * 
      * @param Request $request
@@ -486,6 +561,15 @@ class ProfileController extends Controller
         try {
             $username = $request->input('username');
             $bio = $request->input('bio');
+            // Bio shares the review storage format (limited HTML), so it is
+            // sanitised the same way and its limit counts the visible text only.
+            $bio = $this->sanitizeBio($bio);
+            if ($bio !== null && $bio !== '' && mb_strlen($this->plainBio($bio)) > 500) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Bio maksimal 500 karakter'
+                ], 422);
+            }
             $location = $request->input('location');
             $backdropEnabled = $request->input('backdrop_enabled', false);
 
