@@ -905,6 +905,37 @@
             });
             return false;
         };
+
+        // Declarative confirmation for plain POST forms.
+        //
+        //   <form data-confirm="Hapus komentar ini?"
+        //         data-confirm-detail="Komentar akan disembunyikan…"
+        //         data-confirm-text="Ya, Hapus"
+        //         data-confirm-toast="Komentar dihapus">
+        //
+        // Keeps the wording out of inline JS (a quote in the copy can no longer
+        // break the handler) and shows the result as a toast after the redirect.
+        document.addEventListener('submit', (event) => {
+            const form = event.target && event.target.closest
+                ? event.target.closest('form[data-confirm]')
+                : null;
+
+            if (!form || form.dataset.confirmDone === '1') return;
+
+            event.preventDefault();
+
+            window.confirmAction(form.dataset.confirm, () => {
+                if (form.dataset.confirmToast) {
+                    window.showToastAfterReload(form.dataset.confirmToast);
+                }
+                form.dataset.confirmDone = '1';
+                form.submit();
+            }, {
+                confirmText: form.dataset.confirmText || 'Ya, Lanjutkan',
+                submessage: form.dataset.confirmDetail || '',
+                danger: form.dataset.confirmDanger !== 'false'
+            });
+        });
     });
     </script>
 

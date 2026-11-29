@@ -200,28 +200,38 @@
                         <span class="text-xs text-gray-400">{{ optional($row['reported_at'])->diffForHumans() }}</span>
                     </td>
                     <td class="px-6 py-4 whitespace-nowrap text-center text-sm font-medium">
+                        @php $rowType = $row['type']; @endphp
                         <div class="flex items-center justify-center space-x-2">
-                            <form action="{{ $row['ban_route'] }}" method="POST" class="inline">
+                            <form action="{{ $row['ban_route'] }}" method="POST" class="inline"
+                                  data-confirm="{{ \App\Support\ModerationAction::removeConfirm($rowType) }}"
+                                  data-confirm-detail="{{ \App\Support\ModerationAction::removeConfirmDetail($rowType) }}"
+                                  data-confirm-text="Ya, Hapus"
+                                  data-confirm-toast="{{ \App\Support\ModerationAction::removeToast($rowType) }}">
                                 @csrf
                                 @if(($row['ban_method'] ?? 'POST') !== 'POST')
                                 @method($row['ban_method'])
                                 @endif
                                 <input type="hidden" name="return" value="{{ \App\Support\ReturnUrl::current() }}">
                                 <button type="submit"
-                                        class="text-red-600 hover:text-red-900"
-                                        title="Ban / hapus konten"
-                                        onclick="return requireConfirm(event, 'Ban this content? It will be removed from the app.', { form: this.closest('form') })">
-                                    <i class="fas fa-ban"></i>
+                                        class="inline-flex items-center whitespace-nowrap text-xs px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded transition-colors"
+                                        title="{{ \App\Support\ModerationAction::removeTooltip($rowType) }}">
+                                    <i class="fas fa-trash-alt mr-1"></i>
+                                    {{ \App\Support\ModerationAction::removeLabel($rowType) }}
                                 </button>
                             </form>
-                            <form action="{{ $row['restore_route'] }}" method="POST" class="inline">
+                            <form action="{{ $row['restore_route'] }}" method="POST" class="inline"
+                                  data-confirm="{{ \App\Support\ModerationAction::dismissConfirm() }}"
+                                  data-confirm-detail="{{ \App\Support\ModerationAction::dismissConfirmDetail($rowType) }}"
+                                  data-confirm-text="Ya, Abaikan"
+                                  data-confirm-danger="false"
+                                  data-confirm-toast="{{ \App\Support\ModerationAction::dismissToast($rowType) }}">
                                 @csrf
                                 <input type="hidden" name="return" value="{{ \App\Support\ReturnUrl::current() }}">
                                 <button type="submit"
-                                        class="text-green-600 hover:text-green-900"
-                                        title="Approve / pulihkan"
-                                        onclick="return requireConfirm(event, 'Approve this content?', { form: this.closest('form'), danger: false, confirmText: 'Ya, Approve' })">
-                                    <i class="fas fa-check"></i>
+                                        class="inline-flex items-center whitespace-nowrap text-xs px-3 py-1 border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 rounded transition-colors"
+                                        title="{{ \App\Support\ModerationAction::dismissTooltip($rowType) }}">
+                                    <i class="fas fa-check mr-1"></i>
+                                    {{ \App\Support\ModerationAction::dismissLabel() }}
                                 </button>
                             </form>
                         </div>

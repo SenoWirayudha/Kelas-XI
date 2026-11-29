@@ -28,10 +28,10 @@ class NotificationController extends Controller
                     $join->on('notifications.related_id', '=', 'reviews.id')
                          ->where('notifications.type', '=', 'like_review');
                 })
-                // title of the liked list
+                // title of the liked list, or of the list a removed comment lived on
                 ->leftJoin('film_lists', function($join) {
                     $join->on('notifications.related_id', '=', 'film_lists.id')
-                         ->where('notifications.type', '=', 'like_list');
+                         ->whereIn('notifications.type', ['like_list', 'comment_list_removed']);
                 })
                 // list-comment notifications point at a comment, not the list
                 ->leftJoin('film_list_comments', function($join) {
@@ -129,16 +129,25 @@ class NotificationController extends Controller
                 if ($notification->type === 'like_review') {
                     $message = "{$actorName} liked your review of {$notification->movie_title}";
                 }
+                // Moderation notice: rebuilt from the live list title so the
+                // rename still shows up, and so the app can bold that title.
+                if ($notification->type === 'comment_list_removed') {
+                    $listTitle = trim((string) ($notification->list_title ?? '')) ?: 'this list';
+                    $message = "Your comment on the {$listTitle} list was removed for violating our community guidelines.";
+                }
 
                 $isListComment = in_array($notification->type, ['comment_list', 'reply_list_comment'], true);
                 $listIdForRow = match ($notification->type) {
                     'like_list' => (int) $notification->related_id,
+                    'comment_list_removed' => $notification->related_id !== null
+                        ? (int) $notification->related_id
+                        : null,
                     'comment_list', 'reply_list_comment' => $notification->comment_list_id !== null
                         ? (int) $notification->comment_list_id
                         : null,
                     default => null,
                 };
-                $listTitleForRow = $notification->type === 'like_list'
+                $listTitleForRow = in_array($notification->type, ['like_list', 'comment_list_removed'], true)
                     ? $notification->list_title
                     : $notification->comment_list_title;
                 $commentContentForRow = $isListComment

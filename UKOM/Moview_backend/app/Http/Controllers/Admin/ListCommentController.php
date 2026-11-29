@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Api\V1\NotificationController;
 use App\Models\FilmListComment;
 use App\Support\ReturnUrl;
 use Illuminate\Http\Request;
@@ -55,11 +56,49 @@ class ListCommentController extends Controller
     public function ban(Request $request, $id)
     {
         $comment = FilmListComment::findOrFail($id);
+
+        // Only notify on the first transition to hidden, so clicking Ban twice
+        // (or banning an already hidden comment) cannot spam the owner.
+        $wasHidden = $comment->status === 'hidden';
+
         $comment->status = 'hidden';
         $comment->save();
 
+        if (!$wasHidden) {
+            $this->notifyOwnerCommentRemoved($comment);
+        }
+
         return ReturnUrl::redirect($request, route('admin.list-comments.index'))
             ->with('success', 'Komentar list dibanned. Komentar disembunyikan dari aplikasi.');
+    }
+
+    /**
+     * Tell the comment's author that a moderator removed it.
+     *
+     * Same table and shape as every other notification (actor = the admin who
+     * acted, related_id = the film list so the app can open it). Non-fatal: a
+     * notification failure must never block moderation.
+     */
+    private function notifyOwnerCommentRemoved(FilmListComment $comment): void
+    {
+        $ownerId = (int) $comment->user_id;
+        $adminId = (int) session('admin_user_id');
+
+        if (!$ownerId || !$adminId || $ownerId === $adminId) {
+            return;
+        }
+
+        $comment->loadMissing('list');
+        $listTitle = trim((string) ($comment->list?->title ?? '')) ?: 'this list';
+
+        NotificationController::createNotification(
+            $ownerId,
+            $adminId,
+            'comment_list_removed',
+            "Your comment on the {$listTitle} list was removed for violating our community guidelines.",
+            null,
+            $comment->film_list_id !== null ? (int) $comment->film_list_id : null
+        );
     }
 
     /** Restore / unban: the comment is visible again. */

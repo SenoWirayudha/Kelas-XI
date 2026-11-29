@@ -39,19 +39,33 @@
             </div>
         </div>
         <div class="mt-3 flex items-center space-x-2">
-            <form action="{{ route('admin.reviews.delete', $review->id) }}" method="POST" class="inline">
+            @php $rowType = 'review'; @endphp
+            <form action="{{ route('admin.reviews.delete', $review->id) }}" method="POST" class="inline"
+                  data-confirm="{{ \App\Support\ModerationAction::removeConfirm($rowType) }}"
+                  data-confirm-detail="{{ \App\Support\ModerationAction::removeConfirmDetail($rowType) }}"
+                  data-confirm-text="Ya, Hapus"
+                  data-confirm-toast="{{ \App\Support\ModerationAction::removeToast($rowType) }}">
                 @csrf
                 @method('DELETE')
-                <button type="submit" class="text-xs px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded transition-colors">
+                <button type="submit"
+                        title="{{ \App\Support\ModerationAction::removeTooltip($rowType) }}"
+                        class="inline-flex items-center text-xs px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded transition-colors">
                     <i class="fas fa-trash-alt mr-1"></i>
-                    Delete
+                    {{ \App\Support\ModerationAction::removeLabel($rowType) }}
                 </button>
             </form>
-            <form action="{{ route('admin.reviews.restore', $review->id) }}" method="POST" class="inline">
+            <form action="{{ route('admin.reviews.restore', $review->id) }}" method="POST" class="inline"
+                  data-confirm="{{ \App\Support\ModerationAction::dismissConfirm() }}"
+                  data-confirm-detail="{{ \App\Support\ModerationAction::dismissConfirmDetail($rowType) }}"
+                  data-confirm-text="Ya, Abaikan"
+                  data-confirm-danger="false"
+                  data-confirm-toast="{{ \App\Support\ModerationAction::dismissToast($rowType) }}">
                 @csrf
-                <button type="submit" class="text-xs px-3 py-1 bg-green-600 hover:bg-green-700 text-white rounded transition-colors">
+                <button type="submit"
+                        title="{{ \App\Support\ModerationAction::dismissTooltip($rowType) }}"
+                        class="inline-flex items-center text-xs px-3 py-1 border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 rounded transition-colors">
                     <i class="fas fa-check mr-1"></i>
-                    Approve
+                    {{ \App\Support\ModerationAction::dismissLabel() }}
                 </button>
             </form>
         </div>
@@ -93,18 +107,32 @@
             </div>
         </div>
         <div class="mt-3 flex items-center space-x-2">
-            <form action="{{ route('admin.comments.delete', $comment->id) }}" method="POST" class="inline">
+            @php $rowType = 'review_comment'; @endphp
+            <form action="{{ route('admin.comments.delete', $comment->id) }}" method="POST" class="inline"
+                  data-confirm="{{ \App\Support\ModerationAction::removeConfirm($rowType) }}"
+                  data-confirm-detail="{{ \App\Support\ModerationAction::removeConfirmDetail($rowType) }}"
+                  data-confirm-text="Ya, Hapus"
+                  data-confirm-toast="{{ \App\Support\ModerationAction::removeToast($rowType) }}">
                 @csrf
-                <button type="submit" class="text-xs px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded transition-colors">
+                <button type="submit"
+                        title="{{ \App\Support\ModerationAction::removeTooltip($rowType) }}"
+                        class="inline-flex items-center text-xs px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded transition-colors">
                     <i class="fas fa-trash-alt mr-1"></i>
-                    Delete
+                    {{ \App\Support\ModerationAction::removeLabel($rowType) }}
                 </button>
             </form>
-            <form action="{{ route('admin.comments.restore', $comment->id) }}" method="POST" class="inline">
+            <form action="{{ route('admin.comments.restore', $comment->id) }}" method="POST" class="inline"
+                  data-confirm="{{ \App\Support\ModerationAction::dismissConfirm() }}"
+                  data-confirm-detail="{{ \App\Support\ModerationAction::dismissConfirmDetail($rowType) }}"
+                  data-confirm-text="Ya, Abaikan"
+                  data-confirm-danger="false"
+                  data-confirm-toast="{{ \App\Support\ModerationAction::dismissToast($rowType) }}">
                 @csrf
-                <button type="submit" class="text-xs px-3 py-1 bg-green-600 hover:bg-green-700 text-white rounded transition-colors">
+                <button type="submit"
+                        title="{{ \App\Support\ModerationAction::dismissTooltip($rowType) }}"
+                        class="inline-flex items-center text-xs px-3 py-1 border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 rounded transition-colors">
                     <i class="fas fa-check mr-1"></i>
-                    Approve
+                    {{ \App\Support\ModerationAction::dismissLabel() }}
                 </button>
             </form>
         </div>
@@ -146,20 +174,34 @@
             </div>
         </div>
         <div class="mt-3 flex items-center space-x-2">
-            <form action="{{ route('admin.list-comments.ban', $listComment->id) }}" method="POST" class="inline">
+            @php $rowType = 'list_comment'; @endphp
+            <form action="{{ route('admin.list-comments.ban', $listComment->id) }}" method="POST" class="inline"
+                  data-confirm="{{ \App\Support\ModerationAction::removeConfirm($rowType) }}"
+                  data-confirm-detail="{{ \App\Support\ModerationAction::removeConfirmDetail($rowType) }}"
+                  data-confirm-text="Ya, Hapus"
+                  data-confirm-toast="{{ \App\Support\ModerationAction::removeToast($rowType) }}">
                 @csrf
                 <input type="hidden" name="return" value="{{ \App\Support\ReturnUrl::current() }}">
-                <button type="submit" class="text-xs px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded transition-colors">
-                    <i class="fas fa-ban mr-1"></i>
-                    Ban
+                <button type="submit"
+                        title="{{ \App\Support\ModerationAction::removeTooltip($rowType) }}"
+                        class="inline-flex items-center text-xs px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded transition-colors">
+                    <i class="fas fa-trash-alt mr-1"></i>
+                    {{ \App\Support\ModerationAction::removeLabel($rowType) }}
                 </button>
             </form>
-            <form action="{{ route('admin.list-comments.restore', $listComment->id) }}" method="POST" class="inline">
+            <form action="{{ route('admin.list-comments.restore', $listComment->id) }}" method="POST" class="inline"
+                  data-confirm="{{ \App\Support\ModerationAction::dismissConfirm() }}"
+                  data-confirm-detail="{{ \App\Support\ModerationAction::dismissConfirmDetail($rowType) }}"
+                  data-confirm-text="Ya, Abaikan"
+                  data-confirm-danger="false"
+                  data-confirm-toast="{{ \App\Support\ModerationAction::dismissToast($rowType) }}">
                 @csrf
                 <input type="hidden" name="return" value="{{ \App\Support\ReturnUrl::current() }}">
-                <button type="submit" class="text-xs px-3 py-1 bg-green-600 hover:bg-green-700 text-white rounded transition-colors">
+                <button type="submit"
+                        title="{{ \App\Support\ModerationAction::dismissTooltip($rowType) }}"
+                        class="inline-flex items-center text-xs px-3 py-1 border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 rounded transition-colors">
                     <i class="fas fa-check mr-1"></i>
-                    Approve
+                    {{ \App\Support\ModerationAction::dismissLabel() }}
                 </button>
             </form>
         </div>

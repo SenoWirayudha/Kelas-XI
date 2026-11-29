@@ -60,7 +60,11 @@ class NotificationFragment : Fragment() {
                 handleNotificationClick(notification)
             },
             onAvatarClick = { notification ->
-                navigateToUserProfile(notification.actorId)
+                // Moderation notices come from an admin account, not from someone
+                // the user follows: opening that profile is meaningless.
+                if (notification.type != NotificationType.COMMENT_LIST_REMOVED) {
+                    navigateToUserProfile(notification.actorId)
+                }
             }
         )
         binding.rvNotifications.apply {
@@ -148,6 +152,16 @@ class NotificationFragment : Fragment() {
                 notification.listId?.let { listId ->
                     findNavController().navigate(
                         NotificationFragmentDirections.actionNotificationToListDetail(listId, true)
+                    )
+                }
+            }
+            NotificationType.COMMENT_LIST_REMOVED -> {
+                // Moderation notice: the comment is gone, so just open the list
+                // (only possible while the list still exists — the backend sends
+                // list_id, and a deleted list simply has nowhere to navigate).
+                notification.listId?.let { listId ->
+                    findNavController().navigate(
+                        NotificationFragmentDirections.actionNotificationToListDetail(listId, false)
                     )
                 }
             }

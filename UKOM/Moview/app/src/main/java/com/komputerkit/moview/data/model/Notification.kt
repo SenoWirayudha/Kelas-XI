@@ -24,7 +24,7 @@ data class Notification(
 
 enum class NotificationType {
     LIKE_REVIEW, COMMENT_REVIEW, REPLY_COMMENT, FOLLOW, LIKE_LIST,
-    COMMENT_LIST, REPLY_LIST_COMMENT;
+    COMMENT_LIST, REPLY_LIST_COMMENT, COMMENT_LIST_REMOVED;
     
     companion object {
         fun fromString(value: String): NotificationType {
@@ -36,6 +36,8 @@ enum class NotificationType {
                 "like_list" -> LIKE_LIST
                 "comment_list" -> COMMENT_LIST
                 "reply_list_comment" -> REPLY_LIST_COMMENT
+                // Moderation: a list comment was removed by an admin.
+                "comment_list_removed" -> COMMENT_LIST_REMOVED
                 else -> FOLLOW
             }
         }
