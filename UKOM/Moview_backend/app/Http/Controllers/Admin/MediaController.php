@@ -14,27 +14,106 @@ class MediaController extends Controller
     {
         $request->validate([
             'media_type' => 'required|in:poster,backdrop',
-            'media_file' => 'required|image|mimes:jpeg,png,jpg,webp|max:10240', // 10MB max
         ]);
 
         $movie = Movie::findOrFail($movieId);
+        $mediaType = $request->input('media_type');
 
-        // Upload file
-        $file = $request->file('media_file');
-        $path = $file->store('movies/' . $movieId . '/' . $request->media_type, 'public');
+        // One or many files in a single request. `media_files[]` is the bulk
+        // input; `media_file` keeps the old single-file form working.
+        $files = $request->file('media_files', []);
+        if (!is_array($files)) {
+            $files = [$files];
+        }
+        if ($single = $request->file('media_file')) {
+            array_unshift($files, $single);
+        }
+        $files = array_values(array_filter($files));
 
-        // Create media record
-        $media = $movie->movieMedia()->create([
-            'media_type' => $request->media_type,
-            'media_path' => $path,
-            'is_default' => false,
-        ]);
+        if (empty($files)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Tidak ada file yang dikirim.',
+            ], 422);
+        }
+
+        // Same rules as the single-file upload: image only, 10 MB max.
+        $maxBytes = 10240 * 1024;
+        $allowedExtensions = ['jpg', 'jpeg', 'png', 'webp'];
+
+        $uploaded = [];
+        $failed = [];
+
+        // Validated per file, so one bad file never cancels the others.
+        foreach ($files as $index => $file) {
+            $originalName = $file->getClientOriginalName();
+
+            if (!$file->isValid()) {
+                $failed[] = [
+                    'index' => $index,
+                    'name' => $originalName,
+                    'error' => 'File gagal diunggah atau rusak.',
+                ];
+                continue;
+            }
+
+            $extension = strtolower($file->getClientOriginalExtension() ?: (string) $file->extension());
+            $mime = (string) $file->getMimeType();
+
+            if (!in_array($extension, $allowedExtensions, true) || !str_starts_with($mime, 'image/')) {
+                $failed[] = [
+                    'index' => $index,
+                    'name' => $originalName,
+                    'error' => 'Format harus JPG, PNG, atau WEBP.',
+                ];
+                continue;
+            }
+
+            if ($file->getSize() > $maxBytes) {
+                $failed[] = [
+                    'index' => $index,
+                    'name' => $originalName,
+                    'error' => 'Ukuran maksimal 10 MB.',
+                ];
+                continue;
+            }
+
+            try {
+                $path = $file->store('movies/' . $movieId . '/' . $mediaType, 'public');
+
+                $media = $movie->movieMedia()->create([
+                    'media_type' => $mediaType,
+                    'media_path' => $path,
+                    'is_default' => false,
+                ]);
+
+                $uploaded[] = [
+                    'index' => $index,
+                    'id' => $media->id,
+                    'name' => $originalName,
+                    'path' => $path,
+                    'url' => asset('storage/' . $path),
+                ];
+            } catch (\Throwable $e) {
+                $failed[] = [
+                    'index' => $index,
+                    'name' => $originalName,
+                    'error' => 'Gagal menyimpan: ' . $e->getMessage(),
+                ];
+            }
+        }
+
+        $message = count($uploaded) . ' ' . ($mediaType === 'poster' ? 'poster' : 'backdrop') . ' berhasil diunggah';
+        if (!empty($failed)) {
+            $message .= ', ' . count($failed) . ' gagal';
+        }
+        $message .= '.';
 
         return response()->json([
-            'success' => true,
-            'message' => ucfirst($request->media_type) . ' berhasil diupload!',
-            'media' => $media,
-            'url' => asset('storage/' . $path)
+            'success' => !empty($uploaded),
+            'message' => $message,
+            'uploaded' => $uploaded,
+            'failed' => $failed,
         ]);
     }
 

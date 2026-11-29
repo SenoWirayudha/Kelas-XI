@@ -372,15 +372,91 @@
             
             <!-- Media Options Section -->
             <div id="media-status" class="mb-4 hidden rounded-lg border px-4 py-3 text-sm" role="status"></div>
-            <div x-data="mediaManager()">
-                <div class="flex items-center justify-between mb-6">
+            <div x-data="mediaManager()"
+                 @dragover.prevent="dragover = true"
+                 @dragleave.prevent="dragover = false"
+                 @drop.prevent="handleDrop($event)">
+                <div class="flex items-center justify-between mb-4">
                     <h3 class="text-xl font-bold text-gray-800">Media Options</h3>
-                    <div>
-                        <input type="file" id="mediaFileInput" @change="handleFileSelect" accept="image/*" class="hidden">
-                        <button @click="openFileDialog()" 
-                                class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg font-medium transition-colors duration-200 flex items-center">
-                            <i class="fas fa-plus mr-2"></i>
-                            Add <span x-text="currentTab === 'posters' ? 'Poster' : 'Backdrop'" class="ml-1"></span>
+                    <div class="flex items-center gap-3">
+                        <span class="text-xs text-gray-500" x-show="pendingFiles.length > 0" x-cloak>
+                            <span x-text="pendingFiles.length"></span> file dipilih
+                        </span>
+                        {{-- One hidden input drives the drag & drop zone below; it is the
+                             only way in (the old "+ Add Poster/Backdrop" button is gone). --}}
+                        <input type="file" id="mediaFileInput" @change="handleFileSelect" accept="image/jpeg,image/png,image/webp" multiple class="hidden">
+                    </div>
+                </div>
+
+                <!-- Drag & drop zone: the single entry point, follows the active tab -->
+                <div @click="openFileDialog()"
+                     :class="dragover ? 'border-blue-500 bg-blue-50' : 'border-gray-300 hover:border-blue-400 hover:bg-gray-50'"
+                     class="cursor-pointer rounded-lg border-2 border-dashed px-4 py-6 text-center transition-colors duration-200 mb-4">
+                    <i class="fas fa-cloud-upload-alt text-2xl text-blue-500"></i>
+                    <p class="mt-2 text-sm font-medium text-gray-700">
+                        Tarik &amp; lepas beberapa gambar
+                        <span x-text="activeTab === 'posters' ? 'Poster' : 'Backdrop'"></span>
+                        di sini, atau klik untuk memilih
+                    </p>
+                    <p class="mt-1 text-xs text-gray-500">
+                        <span x-text="activeTab === 'posters' ? 'Poster' : 'Backdrop'"></span> • JPG/PNG/WEBP • maks. 10 MB per file • bisa lebih dari satu
+                    </p>
+                </div>
+
+                <!-- Selected files: preview + per-file status -->
+                <div x-show="pendingFiles.length > 0" x-cloak class="mb-6 rounded-lg border border-gray-200 bg-white p-4">
+                    <div class="flex items-center justify-between mb-3">
+                        <p class="text-sm font-semibold text-gray-700">
+                            Siap diunggah sebagai
+                            <span class="text-blue-600" x-text="pendingType === 'poster' ? 'Poster' : 'Backdrop'"></span>
+                            <span class="ml-1 text-xs font-normal text-gray-500">
+                                (<span x-text="doneCount"></span>/<span x-text="pendingFiles.length"></span> terunggah)
+                            </span>
+                        </p>
+                        <button type="button" @click="removeDone()"
+                                x-show="doneCount > 0" x-cloak
+                                class="text-xs text-gray-500 hover:text-gray-700">
+                            Hapus yang sudah berhasil
+                        </button>
+                    </div>
+
+                    <!-- Progress bar -->
+                    <div class="mb-3 h-1.5 w-full overflow-hidden rounded-full bg-gray-200" x-show="doneCount > 0" x-cloak>
+                        <div class="h-full bg-green-500 transition-all duration-200" :style="'width: ' + progressPercent + '%'"></div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                        <template x-for="item in pendingFiles" :key="item.id">
+                            <div class="overflow-hidden rounded-lg border border-gray-200 bg-gray-50">
+                                <div class="relative">
+                                    <img :src="item.preview" alt="" class="h-28 w-full object-cover">
+                                    <button type="button" @click.stop="removeFile(item)"
+                                            x-show="item.status !== 'uploading'"
+                                            class="absolute top-1 right-1 h-6 w-6 rounded-full bg-black bg-opacity-60 text-white text-xs hover:bg-red-600"
+                                            title="Hapus dari daftar">
+                                        <i class="fas fa-times"></i>
+                                    </button>
+                                </div>
+                                <div class="p-2">
+                                    <p class="truncate text-xs font-medium text-gray-700" :title="item.name" x-text="item.name"></p>
+                                    <p class="mt-0.5 text-[11px] text-gray-500" x-text="item.sizeLabel"></p>
+                                    <p class="mt-1 text-[11px] font-semibold"
+                                       :class="item.status === 'done' ? 'text-green-600' : (item.status === 'error' ? 'text-red-600' : (item.status === 'uploading' ? 'text-blue-600' : 'text-gray-500'))"
+                                       x-text="item.status === 'done' ? 'Berhasil' : (item.status === 'error' ? ('Gagal: ' + item.error) : (item.status === 'uploading' ? 'Mengunggah...' : 'Menunggu'))"></p>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+
+                    <div class="mt-4 flex items-center justify-end gap-2">
+                        <button type="button" @click="clearFiles()" :disabled="uploading"
+                                class="px-4 py-2 rounded-lg border border-gray-300 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+                            Batal
+                        </button>
+                        <button type="button" @click="uploadAll()" :disabled="uploading || uploadableCount === 0"
+                                class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed">
+                            <i class="fas fa-upload mr-2"></i>
+                            <span x-text="uploading ? 'Mengunggah...' : ('Upload ' + uploadableCount + ' file')"></span>
                         </button>
                     </div>
                 </div>
@@ -1989,20 +2065,30 @@ document.addEventListener('alpine:init', () => {
 });
 
 // Media Manager Alpine.js component
+//
+// Bulk upload: many posters/backdrops in one go. Files are previewed first,
+// validated per file (type + 10 MB, same limits as the server), and uploaded in
+// a single request. Per-file status stays visible (Menunggu / Mengunggah /
+// Berhasil / Gagal) and the page keeps its scroll position after the reload.
 document.addEventListener('alpine:init', () => {
     Alpine.data('mediaManager', () => ({
-        currentTab: 'posters',
         activeTab: 'posters',
+        pendingFiles: [],
+        // Media type of the current pending batch, captured when the files were
+        // picked/dropped so switching tabs mid-batch cannot mislabel the upload.
+        pendingType: '',
+        uploading: false,
+        dragover: false,
+        maxBytes: 10 * 1024 * 1024,
+        allowedExtensions: ['jpg', 'jpeg', 'png', 'webp'],
 
         init() {
             const urlTab = new URLSearchParams(window.location.search).get('tab');
             const saved = sessionStorage.getItem('moview_media_tab');
 
             if (urlTab === 'posters' || urlTab === 'backdrops') {
-                this.currentTab = urlTab;
                 this.activeTab = urlTab;
             } else if (saved === 'posters' || saved === 'backdrops') {
-                this.currentTab = saved;
                 this.activeTab = saved;
             }
 
@@ -2010,7 +2096,6 @@ document.addEventListener('alpine:init', () => {
                 const tab = new URLSearchParams(window.location.search).get('tab');
 
                 if (tab === 'posters' || tab === 'backdrops') {
-                    this.currentTab = tab;
                     this.activeTab = tab;
                 }
             });
@@ -2018,7 +2103,6 @@ document.addEventListener('alpine:init', () => {
 
         setTab(tab) {
             this.activeTab = tab;
-            this.currentTab = tab;
             sessionStorage.setItem('moview_media_tab', tab);
 
             const url = new URL(window.location.href);
@@ -2026,46 +2110,203 @@ document.addEventListener('alpine:init', () => {
             url.searchParams.set('tab', tab);
             window.history.pushState({ filmTab: tab }, '', url.toString());
         },
-        
+
+        // ---- selection -------------------------------------------------
         openFileDialog() {
             document.getElementById('mediaFileInput').click();
         },
-        
-        async handleFileSelect(event) {
-            const file = event.target.files[0];
-            if (!file) return;
-            
-            const activeTab = this.currentTab;
-            const mediaType = activeTab === 'posters' ? 'poster' : 'backdrop';
-            
+
+        handleFileSelect(event) {
+            this.addFiles(event.target.files);
+            event.target.value = ''; // allow picking the same file again
+        },
+
+        handleDrop(event) {
+            this.dragover = false;
+            this.addFiles(event.dataTransfer ? event.dataTransfer.files : null);
+        },
+
+        addFiles(fileList) {
+            if (!fileList) return;
+
+            // The first file of a batch fixes the type, following the active tab.
+            if (this.pendingFiles.length === 0) {
+                this.pendingType = this.activeTab === 'posters' ? 'poster' : 'backdrop';
+            }
+
+            Array.from(fileList).forEach((file) => {
+                const error = this.validateFile(file);
+
+                this.pendingFiles.push({
+                    id: Date.now() + '-' + Math.random().toString(36).slice(2),
+                    file: file,
+                    name: file.name,
+                    sizeLabel: this.formatSize(file.size),
+                    preview: URL.createObjectURL(file),
+                    status: error ? 'error' : 'pending',
+                    error: error || '',
+                });
+            });
+        },
+
+        /** Same rules as the server: image only (jpg/jpeg/png/webp), max 10 MB. */
+        validateFile(file) {
+            const name = (file.name || '').toLowerCase();
+            const ext = name.includes('.') ? name.split('.').pop() : '';
+
+            if (!this.allowedExtensions.includes(ext)) {
+                return 'Format harus JPG, PNG, atau WEBP.';
+            }
+            if (file.size > this.maxBytes) {
+                return 'Ukuran maksimal 10 MB.';
+            }
+
+            return '';
+        },
+
+        formatSize(bytes) {
+            if (!bytes && bytes !== 0) return '';
+            if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+
+            return Math.max(1, Math.round(bytes / 1024)) + ' KB';
+        },
+
+        removeFile(item) {
+            this.pendingFiles = this.pendingFiles.filter((f) => f.id !== item.id);
+        },
+
+        removeDone() {
+            this.pendingFiles = this.pendingFiles.filter((f) => f.status !== 'done');
+
+            if (this.pendingFiles.length === 0) {
+                this.pendingType = '';
+            }
+        },
+
+        clearFiles() {
+            this.pendingFiles = [];
+            this.pendingType = '';
+        },
+
+        // ---- counters ---------------------------------------------------
+        get doneCount() {
+            return this.pendingFiles.filter((f) => f.status === 'done').length;
+        },
+
+        get uploadableCount() {
+            return this.pendingFiles.filter((f) => f.status === 'pending' || f.status === 'error').length;
+        },
+
+        get progressPercent() {
+            if (this.pendingFiles.length === 0) return 0;
+
+            return Math.round((this.doneCount / this.pendingFiles.length) * 100);
+        },
+
+        // ---- upload -----------------------------------------------------
+        async uploadAll() {
+            if (this.uploading) return;
+
+            const mediaType = this.pendingType || (this.activeTab === 'posters' ? 'poster' : 'backdrop');
+
+            // Re-validate so a file that was flagged keeps its message and the
+            // valid ones still go through.
+            const targets = this.pendingFiles.filter((f) => f.status === 'pending' || f.status === 'error');
+            const valid = [];
+
+            targets.forEach((item) => {
+                const error = this.validateFile(item.file);
+                item.error = error;
+
+                if (error) {
+                    item.status = 'error';
+                } else {
+                    item.status = 'uploading';
+                    valid.push(item);
+                }
+            });
+
+            if (valid.length === 0) {
+                showMediaStatus('Tidak ada file valid untuk diunggah.', 'error');
+
+                return;
+            }
+
+            this.uploading = true;
+
             const formData = new FormData();
-            formData.append('media_file', file);
             formData.append('media_type', mediaType);
             formData.append('_token', '{{ csrf_token() }}');
-            
+            valid.forEach((item) => formData.append('media_files[]', item.file, item.name));
+
+            let uploadedCount = 0;
+
             try {
                 const response = await fetch('{{ route("admin.films.media.upload", $movie->id) }}', {
                     method: 'POST',
-                    body: formData
+                    body: formData,
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
                 });
-                
-                const data = await response.json();
-                
-                if (data.success) {
-                    window.moviewPageState?.saveScroll('film-media');
-                    window.moviewPageState?.flash('film-media', data.message, 'success');
-                    location.reload(); // Reload to show new media
+
+                const data = await response.json().catch(() => ({}));
+
+                if (!response.ok) {
+                    valid.forEach((item) => {
+                        if (item.status === 'uploading') {
+                            item.status = 'error';
+                            item.error = data.message || ('HTTP ' + response.status);
+                        }
+                    });
+                    showMediaStatus(data.message || 'Upload gagal.', 'error');
                 } else {
-                    showMediaStatus('Upload gagal: ' + (data.message || 'Terjadi kesalahan.'), 'error');
-                    window.showToast('Error: ' + (data.message || 'Upload gagal'), 'error');
+                    (data.uploaded || []).forEach((entry) => {
+                        const item = valid[entry.index];
+
+                        if (item) {
+                            item.status = 'done';
+                            item.error = '';
+                            uploadedCount++;
+                        }
+                    });
+
+                    (data.failed || []).forEach((entry) => {
+                        const item = valid[entry.index];
+
+                        if (item) {
+                            item.status = 'error';
+                            item.error = entry.error || 'Gagal diunggah.';
+                        }
+                    });
+
+                    valid.forEach((item) => {
+                        if (item.status === 'uploading') {
+                            item.status = 'error';
+                            item.error = 'Tidak ada respons dari server.';
+                        }
+                    });
+
+                    showMediaStatus(data.message || 'Upload selesai.', uploadedCount > 0 ? 'success' : 'error');
                 }
             } catch (error) {
+                valid.forEach((item) => {
+                    if (item.status === 'uploading') {
+                        item.status = 'error';
+                        item.error = error.message;
+                    }
+                });
                 showMediaStatus('Upload gagal: ' + error.message, 'error');
-                window.showToast('Error uploading file: ' + error.message, 'error');
+            } finally {
+                this.uploading = false;
+
+                // New media only shows after a refresh. Keep the scroll position
+                // (no jump to top) via the shared page-state helper.
+                if (uploadedCount > 0) {
+                    window.moviewPageState?.saveScroll('film-media');
+                    window.moviewPageState?.flash('film-media', 'Media berhasil diunggah.', 'success');
+                    setTimeout(() => location.reload(), 400);
+                }
             }
-            
-            event.target.value = ''; // Reset input
-        }
+        },
     }));
 });
 

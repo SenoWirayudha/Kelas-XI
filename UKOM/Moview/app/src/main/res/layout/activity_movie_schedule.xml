@@ -218,21 +218,13 @@
                             </com.google.android.material.card.MaterialCardView>
                         </LinearLayout>
 
-                        <!-- Trailer button -->
-                        <com.google.android.material.button.MaterialButton
+                        <!-- Trailer button: shared compact component (see film detail) -->
+                        <include
                             android:id="@+id/btn_trailer"
+                            layout="@layout/view_watch_trailer_button"
                             android:layout_width="wrap_content"
                             android:layout_height="36dp"
-                            android:layout_marginTop="10dp"
-                            android:fontFamily="@font/font_family_inter"
-                            android:text="▶  Nonton Trailer"
-                            android:textAllCaps="false"
-                            android:textColor="@color/accent_blue"
-                            android:textSize="12sp"
-                            app:backgroundTint="@android:color/transparent"
-                            app:cornerRadius="20dp"
-                            app:strokeColor="@color/accent_blue"
-                            app:strokeWidth="1dp" />
+                            android:layout_marginTop="10dp" />
                     </LinearLayout>
                 </LinearLayout>
 

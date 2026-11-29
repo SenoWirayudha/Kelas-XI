@@ -204,31 +204,14 @@
                         android:paddingEnd="4dp"
                         tools:text="Christopher Nolan" />
 
-                    <!-- Watch Trailer Button: filled primary (same fill/radius as
-                         the app's other primary buttons). -->
-                    <com.google.android.material.button.MaterialButton
+                    <!-- Watch Trailer: shared compact button (same surface/border
+                         /radius as the Watched / Reviews / Lists stat cards). -->
+                    <include
                         android:id="@+id/btn_watch_trailer"
-                        style="@style/Widget.App.Button"
+                        layout="@layout/view_watch_trailer_button"
                         android:layout_width="wrap_content"
-                        android:layout_height="40dp"
-                        android:layout_marginTop="8dp"
-                        android:backgroundTint="@color/accent_blue"
-                        android:fontFamily="@font/font_family_inter"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        android:minWidth="0dp"
-                        android:paddingHorizontal="16dp"
-                        android:text="Watch Trailer"
-                        android:textAllCaps="false"
-                        android:textColor="@color/white"
-                        android:textSize="13sp"
-                        android:textStyle="bold"
-                        app:cornerRadius="@dimen/corner_control"
-                        app:icon="@drawable/ic_play"
-                        app:iconGravity="textStart"
-                        app:iconPadding="6dp"
-                        app:iconSize="16dp"
-                        app:iconTint="@color/white" />
+                        android:layout_height="36dp"
+                        android:layout_marginTop="10dp" />
 
                 </LinearLayout>
 

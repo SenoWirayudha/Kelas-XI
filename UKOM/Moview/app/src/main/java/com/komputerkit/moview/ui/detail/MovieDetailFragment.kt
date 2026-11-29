@@ -320,10 +320,10 @@ class MovieDetailFragment : Fragment() {
             
             // Show/hide trailer button based on trailer availability
             if (!movie.trailerUrl.isNullOrEmpty()) {
-                binding.btnWatchTrailer.visibility = View.VISIBLE
+                binding.btnWatchTrailer.root.visibility = View.VISIBLE
                 currentMovie = movie  // Store for trailer access
             } else {
-                binding.btnWatchTrailer.visibility = View.GONE
+                binding.btnWatchTrailer.root.visibility = View.GONE
             }
             
             // Setup long press on poster to show actions
@@ -656,7 +656,7 @@ class MovieDetailFragment : Fragment() {
             findNavController().navigateUp()
         }
         
-        binding.btnWatchTrailer.setOnClickListener {
+        binding.btnWatchTrailer.root.setOnClickListener {
             openTrailer()
         }
         

@@ -76,10 +76,6 @@
         <item name="android:fontFamily">@font/font_family_inter</item>
         <item name="fontFamily">@font/font_family_inter</item>
     </style>
-    <style name="TextAppearance.App.Button.M3" parent="TextAppearance.Material3.LabelLarge">
-        <item name="android:fontFamily">@font/font_family_inter</item>
-        <item name="fontFamily">@font/font_family_inter</item>
-    </style>
     <!-- Theme attr textAppearanceLabelLarge (M3 components resolve labels through it). -->
     <style name="TextAppearance.App.LabelLarge" parent="TextAppearance.Material3.LabelLarge">
         <item name="android:fontFamily">@font/font_family_inter</item>
@@ -101,11 +97,6 @@
         <item name="android:fontFamily">@font/font_family_inter</item>
         <item name="fontFamily">@font/font_family_inter</item>
         <item name="android:textAppearance">@style/TextAppearance.App.Button</item>
-    </style>
-    <style name="Widget.App.Button.Outlined.M3" parent="Widget.Material3.Button.OutlinedButton">
-        <item name="android:fontFamily">@font/font_family_inter</item>
-        <item name="fontFamily">@font/font_family_inter</item>
-        <item name="android:textAppearance">@style/TextAppearance.App.Button.M3</item>
     </style>
     <!-- Framework <Button> — wired via the theme's buttonStyle.
          textAppearance pinned too: Widget.AppCompat.Button's inherited

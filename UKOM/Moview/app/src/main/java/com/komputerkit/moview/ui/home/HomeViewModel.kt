@@ -114,13 +114,21 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
                 // Apply custom media (films-type) for the current user's personalizations
                 val theatricalIds = (nowShowing.map { it.id } + upcoming.map { it.id } + comingSoon.map { it.id }).distinct()
-                val allFilmIds = (movies.map { it.id } + theatricalIds).distinct()
+                val activityIds = activities.map { it.movie.id }
+                val allFilmIds = (movies.map { it.id } + theatricalIds + activityIds).distinct()
                 val customMedia = if (userId > 0 && allFilmIds.isNotEmpty()) {
                     repository.batchCustomMedia(userId, allFilmIds, "films")
                 } else emptyMap()
 
                 _popularMovies.value = movies.applyCustomMedia(customMedia)
-                _friendActivities.value = activities
+                // Friend activity cards show the film poster too, so they use the
+                // same custom-poster resolver as every other poster row.
+                val activityMovies = activities.map { it.movie }
+                    .applyCustomMedia(customMedia)
+                    .associateBy { it.id }
+                _friendActivities.value = activities.map { activity ->
+                    activityMovies[activity.movie.id]?.let { activity.copy(movie = it) } ?: activity
+                }
                 _nowShowingMovies.value = nowShowing.map { movie ->
                     val entry = customMedia[movie.id] ?: return@map movie
                     val customPoster = entry.poster?.takeIf { !it.is_default }?.path?.let { resolveMediaUrl(it) }
@@ -169,8 +177,19 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     /** "Popular with Friends" + "Film Interest" (computed server-side). */
     fun loadSocialSections() {
         viewModelScope.launch {
-            _popularWithFriends.postValue(repository.getPopularWithFriends(userId))
-            _filmInterest.postValue(repository.getFilmInterest(userId))
+            val friends = repository.getPopularWithFriends(userId)
+            val interest = repository.getFilmInterest(userId)
+
+            // Same custom-poster resolver as the other poster rows (film detail,
+            // lists, filmography, profile): custom poster when the user set one
+            // for that film, otherwise the film's default poster.
+            val filmIds = (friends.map { it.id } + interest.map { it.id }).distinct()
+            val customMedia = if (userId > 0 && filmIds.isNotEmpty()) {
+                repository.batchCustomMedia(userId, filmIds, "films")
+            } else emptyMap()
+
+            _popularWithFriends.postValue(friends.applyCustomMedia(customMedia))
+            _filmInterest.postValue(interest.applyCustomMedia(customMedia))
         }
     }
 

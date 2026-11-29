@@ -150,7 +150,7 @@ class MovieScheduleActivity : AppCompatActivity() {
             binding.tvRating.text = String.format("%.1f", movieRating)
             binding.tvStars.text = ratingToStars(movieRating)
         }
-        binding.btnTrailer.visibility = View.GONE
+        binding.btnTrailer.root.visibility = View.GONE
 
         if (moviePosterUrl.isNotBlank()) {
             Glide.with(this).load(ServerConfig.fixUrl(moviePosterUrl))
@@ -229,7 +229,7 @@ class MovieScheduleActivity : AppCompatActivity() {
             }
         }
 
-        binding.btnTrailer.setOnClickListener {
+        binding.btnTrailer.root.setOnClickListener {
             if (movieTrailerUrl.isNotBlank()) {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(movieTrailerUrl)))
             }
@@ -400,7 +400,7 @@ class MovieScheduleActivity : AppCompatActivity() {
                     val trailer = dto.trailer_url
                     if (!trailer.isNullOrBlank()) {
                         movieTrailerUrl = trailer
-                        binding.btnTrailer.visibility = View.VISIBLE
+                        binding.btnTrailer.root.visibility = View.VISIBLE
                     }
                     val avgRating = dto.statistics?.average_rating?.toDouble() ?: 0.0
                     if (avgRating > 0) {
