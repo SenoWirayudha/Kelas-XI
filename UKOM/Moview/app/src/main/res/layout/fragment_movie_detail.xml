@@ -799,10 +799,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:background="@android:color/transparent"
-                    app:tabTextColor="@color/text_secondary"
-                    app:tabSelectedTextColor="@color/white"
-                    app:tabIndicatorColor="#1E88E5"
-                    app:tabIndicatorHeight="2dp"
+                    style="@style/Widget.Moview.TabLayout"
+                    app:tabGravity="fill"
                     app:tabMode="fixed">
 
                     <com.google.android.material.tabs.TabItem

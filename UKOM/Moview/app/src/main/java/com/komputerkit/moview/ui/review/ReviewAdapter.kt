@@ -159,7 +159,9 @@ class ReviewAdapter(
                     context = view.context,
                     movie = review.movie,
                     isFromMovieDetail = false,
-                    onGoToFilm = { onReviewClick(review) },
+                    // No onGoToFilm: the sheet then opens the FILM detail using
+                    // review.movie.id. Passing the review click here opened the
+                    // Review Detail instead (wrong destination).
                     onLogFilm = { onLogFilm?.invoke(review) },
                     onChangePoster = { onChangePoster?.invoke(review) }
                 )

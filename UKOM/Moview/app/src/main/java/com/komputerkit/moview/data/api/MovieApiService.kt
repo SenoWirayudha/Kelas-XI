@@ -213,8 +213,22 @@ interface MovieApiService {
     
     @GET("popular-reviews")
     suspend fun getPopularReviews(
-        @Query("page") page: Int? = null
+        @Query("limit") limit: Int = 10
     ): ApiResponse<List<UserReviewDto>>
+
+    /** Home > Review > "New from friends": reviews by the people this user follows. */
+    @GET("home/reviews-from-friends")
+    suspend fun getReviewsFromFriends(
+        @Query("user_id") userId: Int,
+        @Query("limit") limit: Int = 10
+    ): ApiResponse<List<UserReviewDto>>
+
+    /** Home > List: the three public-list sections (no pagination, 10 rows each). */
+    @GET("home/lists")
+    suspend fun getHomeListSections(
+        @Query("user_id") userId: Int,
+        @Query("limit") limit: Int = 10
+    ): ApiResponse<HomeListSectionsDto>
 
     @GET("home/popular-with-friends")
     suspend fun getPopularWithFriends(

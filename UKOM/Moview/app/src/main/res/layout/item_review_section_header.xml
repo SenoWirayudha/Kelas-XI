@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Section title on Home > Review ("Popular this week", "New from friends").
+     Bold, large, left aligned, no action button. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/tv_section_title"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingHorizontal="16dp"
+    android:paddingTop="16dp"
+    android:paddingBottom="4dp"
+    android:textColor="@color/text_primary"
+    android:textSize="18sp"
+    android:textStyle="bold"
+    tools:text="Popular this week" />

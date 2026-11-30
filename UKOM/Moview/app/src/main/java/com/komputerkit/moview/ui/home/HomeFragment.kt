@@ -41,9 +41,28 @@ class HomeFragment : Fragment(), SwipeRefreshLayout.OnRefreshListener {
     private lateinit var eventAdapter: com.komputerkit.moview.ui.event.EventCardAdapter
     private lateinit var popularWithFriendsAdapter: MovieCardAdapter
     private lateinit var filmInterestAdapter: MovieCardAdapter
-    private lateinit var popularReviewAdapter: com.komputerkit.moview.ui.review.ReviewAdapter
+    // Home > Review has two sections; section titles and rows share one list.
+    // Rows reuse the Profile > Liked > Reviews card (ReviewAdapter + item_review).
+    private lateinit var popularSectionHeaderAdapter: com.komputerkit.moview.ui.home.adapter.SectionHeaderAdapter
+    private lateinit var popularSectionAdapter: com.komputerkit.moview.ui.review.ReviewAdapter
+    private lateinit var friendsSectionHeaderAdapter: com.komputerkit.moview.ui.home.adapter.SectionHeaderAdapter
+    private lateinit var friendsSectionAdapter: com.komputerkit.moview.ui.review.ReviewAdapter
+    private lateinit var reviewsConcatAdapter: androidx.recyclerview.widget.ConcatAdapter
+    // Home > List: same list row as Profile > Liked > Lists (MovieListsAdapter).
+    private lateinit var popularListHeaderAdapter: com.komputerkit.moview.ui.home.adapter.SectionHeaderAdapter
+    private lateinit var popularListAdapter: com.komputerkit.moview.ui.lists.MovieListsAdapter
+    private lateinit var friendsListHeaderAdapter: com.komputerkit.moview.ui.home.adapter.SectionHeaderAdapter
+    private lateinit var friendsListAdapter: com.komputerkit.moview.ui.lists.MovieListsAdapter
+    private lateinit var friendsLikedListHeaderAdapter: com.komputerkit.moview.ui.home.adapter.SectionHeaderAdapter
+    private lateinit var friendsLikedListAdapter: com.komputerkit.moview.ui.lists.MovieListsAdapter
+    private lateinit var listsConcatAdapter: androidx.recyclerview.widget.ConcatAdapter
     private var snapHelper: SnapHelper? = null
     private var skeletonDismissed = false
+    // Guards the tab listener while applySelectedHomeTab() sets the indicator.
+    private var applyingSelectedTab = false
+    // Scroll restore runs once per created view (the positions live in the ViewModel).
+    private var reviewScrollRestored = false
+    private var listScrollRestored = false
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -51,6 +70,9 @@ class HomeFragment : Fragment(), SwipeRefreshLayout.OnRefreshListener {
         savedInstanceState: Bundle?
     ): View {
         _binding = FragmentHomeNewBinding.inflate(inflater, container, false)
+        // A fresh view: allow the saved scroll positions to be applied again.
+        reviewScrollRestored = false
+        listScrollRestored = false
         return binding.root
     }
 
@@ -158,11 +180,17 @@ class HomeFragment : Fragment(), SwipeRefreshLayout.OnRefreshListener {
         // real content is GONE (not just covered) so no stale UI can show through.
         if (skeletonDismissed) {
             binding.skeletonContainer.visibility = View.GONE
+            // Returning from a sub-screen / recreation: paint the restored tab AND
+            // its content from the same source, before the first frame. Without
+            // this the indicator showed the saved tab while the containers kept
+            // their XML defaults (Social visible).
+            applySelectedHomeTab()
         } else {
             SkeletonLoader.show(
                 binding.skeletonContainer,
                 binding.nestedScrollView,
-                binding.layoutReviews
+                binding.layoutReviews,
+                binding.layoutLists
             )
         }
 
@@ -411,8 +439,78 @@ class HomeFragment : Fragment(), SwipeRefreshLayout.OnRefreshListener {
             )
         }
 
-        // Popular reviews (Review tab) reuse the shared review card.
-        popularReviewAdapter = com.komputerkit.moview.ui.review.ReviewAdapter(
+        // Home > Review: "Popular this week" + "New from friends", one flat list.
+        // Rows are exactly the Profile > Liked > Reviews row (same component).
+        popularSectionHeaderAdapter = com.komputerkit.moview.ui.home.adapter.SectionHeaderAdapter()
+        popularSectionAdapter = createLikedStyleReviewAdapter()
+        friendsSectionHeaderAdapter = com.komputerkit.moview.ui.home.adapter.SectionHeaderAdapter()
+        friendsSectionAdapter = createLikedStyleReviewAdapter()
+
+        popularSectionHeaderAdapter.submitList(listOf("Popular this week"))
+        friendsSectionHeaderAdapter.submitList(listOf("New from friends"))
+
+        reviewsConcatAdapter = androidx.recyclerview.widget.ConcatAdapter()
+        binding.rvReviews.apply {
+            adapter = reviewsConcatAdapter
+            layoutManager = LinearLayoutManager(requireContext())
+            setHasFixedSize(false)
+        }
+
+        // Home > List: three sections, same flat-list pattern as Home > Review.
+        popularListHeaderAdapter = com.komputerkit.moview.ui.home.adapter.SectionHeaderAdapter()
+        friendsListHeaderAdapter = com.komputerkit.moview.ui.home.adapter.SectionHeaderAdapter()
+        friendsLikedListHeaderAdapter = com.komputerkit.moview.ui.home.adapter.SectionHeaderAdapter()
+        popularListHeaderAdapter.submitList(listOf("Popular this week"))
+        friendsListHeaderAdapter.submitList(listOf("New from friends"))
+        friendsLikedListHeaderAdapter.submitList(listOf("Popular with friends"))
+
+        popularListAdapter = createListRowAdapter()
+        friendsListAdapter = createListRowAdapter()
+        friendsLikedListAdapter = createListRowAdapter()
+
+        listsConcatAdapter = androidx.recyclerview.widget.ConcatAdapter()
+        binding.rvLists.apply {
+            adapter = listsConcatAdapter
+            layoutManager = LinearLayoutManager(requireContext())
+            setHasFixedSize(false)
+        }
+
+    }
+
+    /**
+     * List row used by the Home > List sections: the same component as
+     * Profile > Liked > Lists (MovieListsAdapter + item_film_list), opening the
+     * existing list detail screen. Tapping the owner opens their profile.
+     */
+    private fun createListRowAdapter(): com.komputerkit.moview.ui.lists.MovieListsAdapter =
+        com.komputerkit.moview.ui.lists.MovieListsAdapter(
+            onClick = { list ->
+                navigateTo(
+                    R.id.listDetailFragment,
+                    Bundle().apply {
+                        putInt("listId", list.id)
+                        putBoolean("openComments", false)
+                    }
+                )
+            },
+            onOwnerClick = { list ->
+                if (list.userId > 0) {
+                    navigateTo(
+                        R.id.navigation_profile,
+                        Bundle().apply { putInt("userId", list.userId) }
+                    )
+                }
+            }
+        )
+
+    /**
+     * Review row used by both Home > Review sections. Same component and config as
+     * Profile > Liked > tab Reviews: poster on the left (long-press keeps the app's
+     * existing poster actions bottom sheet), author avatar + @username, then title,
+     * year, green stars, hearth icon and the 2-line review preview.
+     */
+    private fun createLikedStyleReviewAdapter(): com.komputerkit.moview.ui.review.ReviewAdapter =
+        com.komputerkit.moview.ui.review.ReviewAdapter(
             onReviewClick = { review ->
                 navigateTo(
                     R.id.reviewDetailFragment,
@@ -421,23 +519,35 @@ class HomeFragment : Fragment(), SwipeRefreshLayout.OnRefreshListener {
                         putBoolean("isLog", false)
                     }
                 )
-            }
-        ).apply { isOwnProfile = false }
-        binding.rvPopularReviews.apply {
-            adapter = popularReviewAdapter
-            layoutManager = LinearLayoutManager(requireContext())
-            addOnScrollListener(object : RecyclerView.OnScrollListener() {
-                override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
-                    if (dy <= 0) return
-                    val lm = rv.layoutManager as? LinearLayoutManager ?: return
-                    if (lm.findLastVisibleItemPosition() >= (rv.adapter?.itemCount ?: 0) - 3) {
-                        viewModel.loadPopularReviews()
-                    }
+            },
+            onAuthorClick = { review ->
+                if (review.userId > 0) {
+                    navigateTo(
+                        R.id.navigation_profile,
+                        Bundle().apply { putInt("userId", review.userId) }
+                    )
                 }
-            })
+            },
+            // Hold-poster menu: these carry the FILM id (review.movie.id), never the
+            // review id, so each action opens the right film screen.
+            onLogFilm = { review ->
+                navigateTo(
+                    R.id.logFilmFragment,
+                    Bundle().apply { putInt("movieId", review.movie.id) }
+                )
+            },
+            onChangePoster = { review ->
+                navigateTo(
+                    R.id.posterBackdropFragment,
+                    Bundle().apply { putInt("movieId", review.movie.id) }
+                )
+            }
+        ).apply {
+            showDate = false
+            showAuthor = true
+            // Someone else's review: spoilers stay behind the overlay.
+            isOwnProfile = false
         }
-
-    }
 
     private fun observeViewModel() {
         viewModel.popularMovies.observe(viewLifecycleOwner) { movies ->
@@ -495,11 +605,33 @@ class HomeFragment : Fragment(), SwipeRefreshLayout.OnRefreshListener {
         }
 
         viewModel.popularReviews.observe(viewLifecycleOwner) { reviews ->
-            popularReviewAdapter.submitList(reviews)
-            updateReviewsEmpty()
+            popularSectionAdapter.submitList(reviews)
+            renderReviewSections()
         }
 
-        viewModel.reviewsLoaded.observe(viewLifecycleOwner) { updateReviewsEmpty() }
+        viewModel.friendsReviews.observe(viewLifecycleOwner) { reviews ->
+            friendsSectionAdapter.submitList(reviews)
+            renderReviewSections()
+        }
+
+        viewModel.reviewsLoaded.observe(viewLifecycleOwner) { renderReviewSections() }
+
+        viewModel.popularLists.observe(viewLifecycleOwner) { lists ->
+            popularListAdapter.submitList(lists)
+            renderListSections()
+        }
+
+        viewModel.listsFromFriends.observe(viewLifecycleOwner) { lists ->
+            friendsListAdapter.submitList(lists)
+            renderListSections()
+        }
+
+        viewModel.listsPopularWithFriends.observe(viewLifecycleOwner) { lists ->
+            friendsLikedListAdapter.submitList(lists)
+            renderListSections()
+        }
+
+        viewModel.listsLoaded.observe(viewLifecycleOwner) { renderListSections() }
 
         viewModel.error.observe(viewLifecycleOwner) { error ->
             error?.let {
@@ -522,12 +654,73 @@ class HomeFragment : Fragment(), SwipeRefreshLayout.OnRefreshListener {
         if (skeletonDismissed) return
         skeletonDismissed = true
         val b = _binding ?: return
-        // Restore only the container that belongs to the active tab.
-        val showReviews = b.homeTabLayout.selectedTabPosition == 1
-        b.nestedScrollView.visibility = if (showReviews) View.GONE else View.VISIBLE
-        b.layoutReviews.visibility = if (showReviews) View.VISIBLE else View.GONE
         SkeletonLoader.hide(b.skeletonContainer)
-        if (showReviews) viewModel.ensurePopularReviews()
+        applySelectedHomeTab()
+    }
+
+    /**
+     * Single source of truth for the Home tab: [HomeViewModel.homeTabPosition].
+     * Both the TabLayout indicator and the content containers are driven from that
+     * value, so they can never disagree after a restore.
+     *
+     * Home has three tabs that each keep their own container alive:
+     * 0 = Social (scroll view), 1 = Review, 2 = List.
+     */
+    private fun applySelectedHomeTab() {
+        val b = _binding ?: return
+        val position = viewModel.homeTabPosition.coerceIn(0, 2)
+
+        // Indicator: select without re-entering the listener's content switch.
+        applyingSelectedTab = true
+        if (b.homeTabLayout.selectedTabPosition != position) {
+            b.homeTabLayout.getTabAt(position)?.select()
+        }
+        applyingSelectedTab = false
+
+        // Content: exactly one container per position, no animation.
+        b.nestedScrollView.visibility = if (position == 0) View.VISIBLE else View.GONE
+        b.layoutReviews.visibility = if (position == 1) View.VISIBLE else View.GONE
+        b.layoutLists.visibility = if (position == 2) View.VISIBLE else View.GONE
+
+        when (position) {
+            1 -> {
+                viewModel.ensurePopularReviews()
+                restoreReviewScrollIfNeeded()
+            }
+            2 -> {
+                viewModel.ensureHomeLists()
+                restoreListScrollIfNeeded()
+            }
+        }
+    }
+
+    /** Applies the saved Review tab scroll offset once the rows are there. */
+    private fun restoreReviewScrollIfNeeded() {
+        if (reviewScrollRestored || _binding == null) return
+        val hasRows = !viewModel.popularReviews.value.isNullOrEmpty() ||
+            !viewModel.friendsReviews.value.isNullOrEmpty()
+        if (!hasRows) return
+
+        reviewScrollRestored = true
+        binding.rvReviews.post {
+            (binding.rvReviews.layoutManager as? LinearLayoutManager)
+                ?.scrollToPositionWithOffset(viewModel.reviewScrollPosition, viewModel.reviewScrollOffset)
+        }
+    }
+
+    /** Applies the saved List tab scroll offset once the rows are there. */
+    private fun restoreListScrollIfNeeded() {
+        if (listScrollRestored || _binding == null) return
+        val hasRows = !viewModel.popularLists.value.isNullOrEmpty() ||
+            !viewModel.listsFromFriends.value.isNullOrEmpty() ||
+            !viewModel.listsPopularWithFriends.value.isNullOrEmpty()
+        if (!hasRows) return
+
+        listScrollRestored = true
+        binding.rvLists.post {
+            (binding.rvLists.layoutManager as? LinearLayoutManager)
+                ?.scrollToPositionWithOffset(viewModel.listScrollPosition, viewModel.listScrollOffset)
+        }
     }
 
     private fun setupSwipeRefresh() {
@@ -537,18 +730,18 @@ class HomeFragment : Fragment(), SwipeRefreshLayout.OnRefreshListener {
     private fun setupTabs() {
         binding.homeTabLayout.addTab(binding.homeTabLayout.newTab().setText("Social"))
         binding.homeTabLayout.addTab(binding.homeTabLayout.newTab().setText("Review"))
+        binding.homeTabLayout.addTab(binding.homeTabLayout.newTab().setText("List"))
 
-        // Tap-only switching: no swipe, so it never fights the outer tab pager.
-        // Scroll positions survive because both containers stay alive, just hidden.
+        // Only records the selection: applySelectedHomeTab() owns both the
+        // indicator and the content, and it runs from the restored tab value.
         binding.homeTabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) {
+                viewModel.homeTabPosition = tab.position
+                if (applyingSelectedTab) return
                 // While the skeleton is up the content stays GONE; hideSkeleton()
                 // reveals the correct container for the selected tab.
                 if (!skeletonDismissed) return
-                val showReviews = tab.position == 1
-                binding.nestedScrollView.visibility = if (showReviews) View.GONE else View.VISIBLE
-                binding.layoutReviews.visibility = if (showReviews) View.VISIBLE else View.GONE
-                if (showReviews) viewModel.ensurePopularReviews()
+                applySelectedHomeTab()
             }
 
             override fun onTabUnselected(tab: TabLayout.Tab) {}
@@ -556,10 +749,73 @@ class HomeFragment : Fragment(), SwipeRefreshLayout.OnRefreshListener {
         })
     }
 
+    /**
+     * Shows/hides each Home > Review section as a whole: an empty section takes
+     * its title with it, so only sections with rows are listed.
+     */
+    private fun renderReviewSections() {
+        if (_binding == null) return
+
+        val popular = viewModel.popularReviews.value.orEmpty()
+        val friends = viewModel.friendsReviews.value.orEmpty()
+
+        applyReviewSection(popularSectionHeaderAdapter, popular.isNotEmpty())
+        applyReviewSection(popularSectionAdapter, popular.isNotEmpty())
+        applyReviewSection(friendsSectionHeaderAdapter, friends.isNotEmpty())
+        applyReviewSection(friendsSectionAdapter, friends.isNotEmpty())
+
+        updateReviewsEmpty()
+        restoreReviewScrollIfNeeded()
+    }
+
+    private fun applyReviewSection(adapter: RecyclerView.Adapter<*>, show: Boolean) {
+        val attached = reviewsConcatAdapter.adapters.contains(adapter)
+        when {
+            show && !attached -> reviewsConcatAdapter.addAdapter(adapter)
+            !show && attached -> reviewsConcatAdapter.removeAdapter(adapter)
+        }
+    }
+
     private fun updateReviewsEmpty() {
         val empty = viewModel.reviewsLoaded.value == true &&
-            viewModel.popularReviews.value.isNullOrEmpty()
+            viewModel.popularReviews.value.isNullOrEmpty() &&
+            viewModel.friendsReviews.value.isNullOrEmpty()
         binding.tvReviewsEmpty.visibility = if (empty) View.VISIBLE else View.GONE
+    }
+
+    /**
+     * Shows/hides each Home > List section as a whole (an empty section takes its
+     * title with it). All three empty -> the short empty state is shown.
+     */
+    private fun renderListSections() {
+        if (_binding == null) return
+
+        val popular = viewModel.popularLists.value.orEmpty()
+        val friends = viewModel.listsFromFriends.value.orEmpty()
+        val friendsLiked = viewModel.listsPopularWithFriends.value.orEmpty()
+
+        applyListSection(popularListHeaderAdapter, popular.isNotEmpty())
+        applyListSection(popularListAdapter, popular.isNotEmpty())
+        applyListSection(friendsListHeaderAdapter, friends.isNotEmpty())
+        applyListSection(friendsListAdapter, friends.isNotEmpty())
+        applyListSection(friendsLikedListHeaderAdapter, friendsLiked.isNotEmpty())
+        applyListSection(friendsLikedListAdapter, friendsLiked.isNotEmpty())
+
+        val loaded = viewModel.listsLoaded.value == true
+        binding.tvListsEmpty.visibility =
+            if (loaded && popular.isEmpty() && friends.isEmpty() && friendsLiked.isEmpty()) {
+                View.VISIBLE
+            } else View.GONE
+
+        restoreListScrollIfNeeded()
+    }
+
+    private fun applyListSection(adapter: RecyclerView.Adapter<*>, show: Boolean) {
+        val attached = listsConcatAdapter.adapters.contains(adapter)
+        when {
+            show && !attached -> listsConcatAdapter.addAdapter(adapter)
+            !show && attached -> listsConcatAdapter.removeAdapter(adapter)
+        }
     }
     
     private fun setupClickListeners() {
@@ -643,6 +899,25 @@ class HomeFragment : Fragment(), SwipeRefreshLayout.OnRefreshListener {
         super.onStop()
         // Save scroll position so it can be restored when returning from a sub-screen
         viewModel.savedScrollY = binding.nestedScrollView.scrollY
+
+        // Same for the two list tabs (first visible row + pixel offset).
+        saveListScroll(binding.rvReviews, isReviewTab = true)
+        saveListScroll(binding.rvLists, isReviewTab = false)
+    }
+
+    private fun saveListScroll(recycler: RecyclerView, isReviewTab: Boolean) {
+        val layoutManager = recycler.layoutManager as? LinearLayoutManager ?: return
+        val position = layoutManager.findFirstVisibleItemPosition()
+        if (position == RecyclerView.NO_POSITION) return
+
+        val offset = (layoutManager.findViewByPosition(position)?.top ?: 0) - recycler.paddingTop
+        if (isReviewTab) {
+            viewModel.reviewScrollPosition = position
+            viewModel.reviewScrollOffset = offset
+        } else {
+            viewModel.listScrollPosition = position
+            viewModel.listScrollOffset = offset
+        }
     }
 
     override fun onDestroyView() {

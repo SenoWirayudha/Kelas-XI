@@ -41,26 +41,20 @@
 
     </LinearLayout>
 
-    <!-- Social / Review: same tab component, height and label size as the other
-         two-tab screens (shared TabTextStyle.Compact, as in Add to List and
-         Crew Detail), instead of the tiny caption style used before. -->
+    <!-- Social / Review: shared app tab header (same as every other TabLayout,
+         which follows the Edit Profile tab switcher). -->
     <com.google.android.material.tabs.TabLayout
         android:id="@+id/home_tab_layout"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
         android:background="@color/dark_background"
+        style="@style/Widget.Moview.TabLayout"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/top_bar"
         app:tabGravity="fill"
-        app:tabIndicatorColor="@color/accent_blue"
-        app:tabIndicatorFullWidth="true"
-        app:tabIndicatorHeight="2dp"
-        app:tabMode="fixed"
-        app:tabSelectedTextColor="@color/text_primary"
-        app:tabTextAppearance="@style/TabTextStyle.Compact"
-        app:tabTextColor="@color/text_secondary" />
+        app:tabMode="fixed" />
 
     <!-- SwipeRefreshLayout for pull-to-refresh -->
     <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
@@ -462,20 +456,52 @@
                 android:gravity="center"
                 android:paddingHorizontal="16dp"
                 android:paddingTop="32dp"
-                android:text="Belum ada review populer minggu ini."
+                android:text="Belum ada review minggu ini."
+                android:textColor="@color/text_secondary"
+                android:textSize="14sp"
+                android:visibility="gone" />
+
+            <!-- Both sections ("Popular this week", "New from friends") live in one
+                 list: section titles are items, so empty sections are removed entirely. -->
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/rv_reviews"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:clipToPadding="false"
+                android:paddingBottom="16dp"
+                tools:listitem="@layout/item_review" />
+        </LinearLayout>
+
+        <!-- List tab: "Popular this week" / "New from friends" / "Popular with friends".
+             Same one-list pattern as the Review tab (section titles are items). -->
+        <LinearLayout
+            android:id="@+id/layout_lists"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tv_lists_empty"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:paddingHorizontal="16dp"
+                android:paddingTop="32dp"
+                android:text="Belum ada list minggu ini."
                 android:textColor="@color/text_secondary"
                 android:textSize="14sp"
                 android:visibility="gone" />
 
             <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/rv_popular_reviews"
+                android:id="@+id/rv_lists"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="1"
                 android:clipToPadding="false"
-                android:paddingTop="8dp"
                 android:paddingBottom="16dp"
-                tools:listitem="@layout/item_review" />
+                tools:listitem="@layout/item_film_list" />
         </LinearLayout>
 
         <!-- Skeleton placeholder (shown until the first data arrives). Shapes mimic

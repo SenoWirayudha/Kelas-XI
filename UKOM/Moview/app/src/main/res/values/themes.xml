@@ -173,18 +173,31 @@
         <item name="android:background">@android:color/transparent</item>
     </style>
 
-    <!-- Tab Text Style for Crew Detail — add Inter while keeping color from TabLayout attrs -->
+    <!--
+        App-wide tab header look, taken from the Edit Profile tab switcher
+        (Profil | Setting): Inter 14sp bold, first-letter case (never ALL CAPS),
+        no extra letter spacing, 2dp accent underline, blue active label and a
+        dim inactive label. Every TabLayout in the app uses
+        @style/Widget.Moview.TabLayout so the look lives in one place.
+    -->
     <style name="TabTextStyle" parent="TextAppearance.Design.Tab">
         <item name="android:fontFamily">@font/font_family_inter</item>
         <item name="fontFamily">@font/font_family_inter</item>
         <item name="android:textSize">14sp</item>
         <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0</item>
         <item name="textAllCaps">false</item>
     </style>
 
-    <!-- Same tab label, one step smaller for compact screens (Add to List). -->
-    <style name="TabTextStyle.Compact">
-        <item name="android:textSize">13sp</item>
+    <!-- Shared TabLayout style: apply with style="@style/Widget.Moview.TabLayout".
+         Screens only override tabMode/tabGravity/tabPadding when needed. -->
+    <style name="Widget.Moview.TabLayout" parent="Widget.Design.TabLayout">
+        <item name="tabTextAppearance">@style/TabTextStyle</item>
+        <item name="tabSelectedTextColor">@color/accent_blue</item>
+        <item name="tabTextColor">@color/text_secondary</item>
+        <item name="tabIndicatorColor">@color/accent_blue</item>
+        <item name="tabIndicatorHeight">2dp</item>
+        <item name="tabIndicatorFullWidth">true</item>
     </style>
 
     <!-- Collapsing Toolbar Title -->

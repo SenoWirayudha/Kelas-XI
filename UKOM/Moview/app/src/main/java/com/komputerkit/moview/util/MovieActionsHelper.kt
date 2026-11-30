@@ -534,7 +534,24 @@ object MovieActionsHelper {
 
         binding.btnGoToFilm.setOnClickListener {
             bottomSheetDialog.dismiss()
-            onGoToFilm?.invoke(movie)
+            if (onGoToFilm != null) {
+                onGoToFilm.invoke(movie)
+                return@setOnClickListener
+            }
+
+            // Default: the button says "Go to film", so open the FILM detail with
+            // the film id carried by [movie]. Callers that pass their own
+            // onGoToFilm (grids, cards) keep their behaviour.
+            try {
+                val activity = activityOf(context)
+                if (activity != null) {
+                    val navController = Navigation.findNavController(activity, R.id.nav_host_fragment)
+                    val bundle = android.os.Bundle().apply { putInt("movieId", movie.id) }
+                    navController.navigate(R.id.movieDetailFragment, bundle, pushNavOptions)
+                }
+            } catch (e: Exception) {
+                Log.e("MovieActionsHelper", "Cannot go to film ${movie.id}", e)
+            }
         }
 
         binding.btnAddToList.setOnClickListener {

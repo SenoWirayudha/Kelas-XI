@@ -476,58 +476,177 @@ class MovieApiController extends Controller
     }
 
     /**
-     * Popular reviews of the last 7 days: ranked by likes + comments.
+     * Shared base query for the two Home > Review sections.
+     * Published reviews from active accounts, with the author block joined.
+     */
+    private function homeReviewQuery()
+    {
+        return DB::table('reviews')
+            ->join('movies', 'movies.id', '=', 'reviews.film_id')
+            ->join('users', 'users.id', '=', 'reviews.user_id')
+            ->leftJoin('user_profiles', 'user_profiles.user_id', '=', 'users.id')
+            ->where('reviews.status', 'published')
+            ->where('users.status', 'active');
+    }
+
+    /**
+     * Columns selected for a Home > Review row. The poster follows the same rule
+     * as the rest of the app: the author's custom poster for that film when set,
+     * otherwise the film's default poster.
+     */
+    private function homeReviewColumns(): array
+    {
+        return [
+            'reviews.id as review_id',
+            'reviews.user_id',
+            'users.username',
+            'users.is_official',
+            'user_profiles.display_name',
+            'user_profiles.profile_photo',
+            'movies.id',
+            'movies.title',
+            'movies.release_year as year',
+            'reviews.rating',
+            'reviews.is_liked',
+            'reviews.is_rewatched',
+            'reviews.watched_at',
+            'reviews.title as review_title',
+            'reviews.content',
+            'reviews.is_spoiler',
+            'reviews.created_at',
+            DB::raw("COALESCE(
+                (SELECT mm.media_path FROM user_change_medias ucm
+                 JOIN movie_media mm ON mm.id = ucm.media_id
+                 WHERE ucm.user_id = reviews.user_id
+                   AND ucm.film_id = reviews.film_id
+                   AND ucm.type IN ('reviews', 'logged')
+                   AND ucm.media_category = 'poster'
+                 ORDER BY ucm.updated_at DESC LIMIT 1),
+                (SELECT mm.media_path FROM movie_media mm
+                 WHERE mm.movie_id = movies.id
+                   AND mm.media_type = 'poster'
+                   AND mm.is_default = 1
+                 LIMIT 1)
+            ) as poster_path"),
+            DB::raw("(SELECT mm.media_path FROM movie_media mm
+                 WHERE mm.movie_id = movies.id
+                   AND mm.media_type = 'backdrop'
+                   AND mm.is_default = 1
+                 LIMIT 1) as backdrop_path"),
+        ];
+    }
+
+    /** One Home > Review row (same shape as the review cards elsewhere). */
+    private function formatHomeReviewRow($row): array
+    {
+        $toUrl = function ($path) {
+            if (empty($path)) {
+                return null;
+            }
+
+            return str_starts_with($path, 'http') ? $path : url('storage/' . $path);
+        };
+
+        return [
+            'review_id' => (int) $row->review_id,
+            'id' => (int) $row->id,
+            'title' => $row->title,
+            'year' => (string) ($row->year ?? ''),
+            'poster_path' => $toUrl($row->poster_path),
+            'backdrop_path' => $toUrl($row->backdrop_path),
+            'rating' => $row->rating,
+            'is_liked' => (bool) $row->is_liked,
+            'is_rewatched' => (bool) $row->is_rewatched,
+            'watched_at' => $row->watched_at,
+            'review_title' => $row->review_title,
+            'content' => $row->content,
+            'is_spoiler' => (bool) $row->is_spoiler,
+            'created_at' => $row->created_at,
+            'diary_id' => 0,
+            // Author block: username + round avatar on the right of the row.
+            'user_id' => (int) $row->user_id,
+            'username' => $row->username,
+            'display_name' => $row->display_name,
+            'profile_photo' => $toUrl($row->profile_photo),
+            'is_official' => (bool) $row->is_official,
+            'like_count' => (int) ($row->like_count ?? 0),
+        ];
+    }
+
+    /**
+     * Home > Review > "Popular this week".
+     *
+     * Ranked by the likes a review received in the last 7 days (based on
+     * review_likes.created_at), most liked first. Only reviews with at least
+     * one like in that window are listed, and the section is capped at 10.
      */
     public function popularReviews(Request $request)
     {
-        // "Maks 20" is the per-page ceiling; the client pages through the rest.
-        $perPage = min(20, max(1, (int) $request->get('per_page', 20)));
+        $limit = min(10, max(1, (int) $request->get('limit', 10)));
+        $since = now()->subDays(7)->toDateTimeString();
 
-        $reviews = Review::with('movie')
-            ->where('status', 'published')
-            ->where('created_at', '>=', now()->subDays(7))
-            ->withCount(['likes', 'comments'])
-            // Aliases from withCount cannot be used inside an ORDER BY expression.
-            ->orderByRaw(
-                '((select count(*) from review_likes where review_likes.review_id = reviews.id)'
-                . ' + (select count(*) from review_comments where review_comments.review_id = reviews.id)) desc'
-            )
-            ->orderByDesc('created_at')
-            ->paginate($perPage);
+        $weeklyLikes = '(SELECT COUNT(*) FROM review_likes rl'
+            . ' WHERE rl.review_id = reviews.id AND rl.created_at >= ?)';
+
+        $rows = $this->homeReviewQuery()
+            ->whereExists(function ($query) use ($since) {
+                $query->select(DB::raw(1))
+                    ->from('review_likes')
+                    ->whereColumn('review_likes.review_id', 'reviews.id')
+                    ->where('review_likes.created_at', '>=', $since);
+            })
+            ->select($this->homeReviewColumns())
+            ->selectRaw("$weeklyLikes as weekly_likes", [$since])
+            ->selectRaw('(SELECT COUNT(*) FROM review_likes rl WHERE rl.review_id = reviews.id) as like_count')
+            ->orderByRaw("$weeklyLikes DESC", [$since])
+            ->orderByDesc('reviews.created_at')
+            ->limit($limit)
+            ->get();
 
         return response()->json([
             'success' => true,
-            'data' => $reviews->getCollection()->map(function ($review) {
-                $movie = $review->movie;
+            'data' => $rows->map(fn ($row) => $this->formatHomeReviewRow($row))->values(),
+        ]);
+    }
 
-                return [
-                    'review_id' => $review->id,
-                    'id' => $review->film_id,
-                    'title' => $movie?->title,
-                    'year' => (string) ($movie?->release_year ?? ''),
-                    'poster_path' => $movie?->default_poster_path
-                        ? url('storage/' . $movie->default_poster_path)
-                        : null,
-                    'backdrop_path' => $movie?->default_backdrop_path
-                        ? url('storage/' . $movie->default_backdrop_path)
-                        : null,
-                    'rating' => $review->rating,
-                    'is_liked' => (bool) $review->is_liked,
-                    'is_rewatched' => (bool) $review->is_rewatched,
-                    'watched_at' => $review->watched_at,
-                    'review_title' => $review->title,
-                    'content' => $review->content,
-                    'is_spoiler' => (bool) $review->is_spoiler,
-                    'created_at' => optional($review->created_at)->format('Y-m-d H:i:s'),
-                    'diary_id' => 0,
-                ];
-            })->values(),
-            'pagination' => [
-                'current_page' => $reviews->currentPage(),
-                'last_page' => $reviews->lastPage(),
-                'per_page' => $reviews->perPage(),
-                'total' => $reviews->total(),
-            ],
+    /**
+     * Home > Review > "New from friends".
+     *
+     * Published reviews written by the people the viewer follows, newest first,
+     * never the viewer's own reviews. Capped at 10.
+     */
+    public function reviewsFromFriends(Request $request)
+    {
+        $userId = (int) $request->get('user_id', 0);
+        $limit = min(10, max(1, (int) $request->get('limit', 10)));
+
+        if ($userId <= 0) {
+            return response()->json(['success' => true, 'data' => []]);
+        }
+
+        $followedIds = DB::table('followers')
+            ->where('follower_id', $userId)
+            ->pluck('user_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        if (empty($followedIds)) {
+            return response()->json(['success' => true, 'data' => []]);
+        }
+
+        $rows = $this->homeReviewQuery()
+            ->whereIn('reviews.user_id', $followedIds)
+            ->where('reviews.user_id', '!=', $userId)
+            ->select($this->homeReviewColumns())
+            ->selectRaw('(SELECT COUNT(*) FROM review_likes rl WHERE rl.review_id = reviews.id) as like_count')
+            ->orderByDesc('reviews.created_at')
+            ->orderByDesc('reviews.id')
+            ->limit($limit)
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'data' => $rows->map(fn ($row) => $this->formatHomeReviewRow($row))->values(),
         ]);
     }
 

@@ -5,11 +5,13 @@ import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.komputerkit.moview.data.model.FriendActivity
 import com.komputerkit.moview.data.model.Movie
 import com.komputerkit.moview.data.model.Review
 import com.komputerkit.moview.data.model.TheatricalMovie
+import com.komputerkit.moview.data.model.toModel
 import com.komputerkit.moview.data.repository.MovieRepository
 import com.komputerkit.moview.util.ServerConfig
 import com.komputerkit.moview.util.applyCustomMedia
@@ -18,12 +20,60 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Locale
 
-class HomeViewModel(application: Application) : AndroidViewModel(application) {
+class HomeViewModel(
+    application: Application,
+    private val savedState: SavedStateHandle
+) : AndroidViewModel(application) {
     
     private val repository = MovieRepository()
     private var userId: Int = 0
     private var retryCount = 0
     private val maxRetries = 2
+
+    /**
+     * Home tab that must survive navigating to a sub-screen and back, plus
+     * rotation / process death: 0 = Social, 1 = Review, 2 = List.
+     * Kept in SavedStateHandle so the ViewModel's saved state restores it.
+     */
+    var homeTabPosition: Int
+        get() = savedState.get<Int>(KEY_HOME_TAB) ?: 0
+        set(value) {
+            savedState[KEY_HOME_TAB] = value
+        }
+
+    /** First visible row + pixel offset of the Review tab list (0 when never scrolled). */
+    var reviewScrollPosition: Int
+        get() = savedState.get<Int>(KEY_REVIEW_POS) ?: 0
+        set(value) {
+            savedState[KEY_REVIEW_POS] = value
+        }
+
+    var reviewScrollOffset: Int
+        get() = savedState.get<Int>(KEY_REVIEW_OFFSET) ?: 0
+        set(value) {
+            savedState[KEY_REVIEW_OFFSET] = value
+        }
+
+    /** First visible row + pixel offset of the List tab list. */
+    var listScrollPosition: Int
+        get() = savedState.get<Int>(KEY_LIST_POS) ?: 0
+        set(value) {
+            savedState[KEY_LIST_POS] = value
+        }
+
+    var listScrollOffset: Int
+        get() = savedState.get<Int>(KEY_LIST_OFFSET) ?: 0
+        set(value) {
+            savedState[KEY_LIST_OFFSET] = value
+        }
+
+    private companion object {
+        const val KEY_HOME_TAB = "home_tab_position"
+        const val KEY_REVIEW_POS = "home_review_scroll_position"
+        const val KEY_REVIEW_OFFSET = "home_review_scroll_offset"
+        const val KEY_LIST_POS = "home_list_scroll_position"
+        const val KEY_LIST_OFFSET = "home_list_scroll_offset"
+    }
     
     init {
         android.util.Log.d("HomeViewModel", "Initialized")
@@ -50,6 +100,23 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val _popularReviews = MutableLiveData<List<Review>>()
     val popularReviews: LiveData<List<Review>> = _popularReviews
 
+    /** Home > Review > "New from friends": latest reviews by followed users. */
+    private val _friendsReviews = MutableLiveData<List<Review>>()
+    val friendsReviews: LiveData<List<Review>> = _friendsReviews
+
+    /** Home > List sections (popular this week / new from friends / popular with friends). */
+    private val _popularLists = MutableLiveData<List<com.komputerkit.moview.data.model.FilmList>>()
+    val popularLists: LiveData<List<com.komputerkit.moview.data.model.FilmList>> = _popularLists
+
+    private val _listsFromFriends = MutableLiveData<List<com.komputerkit.moview.data.model.FilmList>>()
+    val listsFromFriends: LiveData<List<com.komputerkit.moview.data.model.FilmList>> = _listsFromFriends
+
+    private val _listsPopularWithFriends = MutableLiveData<List<com.komputerkit.moview.data.model.FilmList>>()
+    val listsPopularWithFriends: LiveData<List<com.komputerkit.moview.data.model.FilmList>> = _listsPopularWithFriends
+
+    private val _listsLoaded = MutableLiveData(false)
+    val listsLoaded: LiveData<Boolean> = _listsLoaded
+
     private val _popularWithFriends = MutableLiveData<List<Movie>>()
     val popularWithFriends: LiveData<List<Movie>> = _popularWithFriends
 
@@ -59,9 +126,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val _reviewsLoaded = MutableLiveData(false)
     val reviewsLoaded: LiveData<Boolean> = _reviewsLoaded
 
-    private var reviewsPage = 0
-    private var reviewsLastPage = 1
     private var reviewsLoading = false
+    private var listsLoading = false
 
     private val _isLoading = MutableLiveData<Boolean>()
     val isLoading: LiveData<Boolean> = _isLoading
@@ -171,7 +237,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         loadData()
         loadEvents()
         loadSocialSections()
-        if (_reviewsLoaded.value == true) loadPopularReviews(reset = true)
+        if (_reviewsLoaded.value == true) loadReviews()
+        if (_listsLoaded.value == true) loadLists()
     }
 
     /** "Popular with Friends" + "Film Interest" (computed server-side). */
@@ -202,25 +269,59 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     /** First load only: the Review tab is fetched when the user opens it. */
     fun ensurePopularReviews() {
-        if (_reviewsLoaded.value != true && !reviewsLoading) loadPopularReviews(reset = true)
+        if (_reviewsLoaded.value != true && !reviewsLoading) loadReviews()
     }
 
-    fun loadPopularReviews(reset: Boolean = false) {
+    /**
+     * Loads both Home > Review sections at once (no pagination: 10 rows each).
+     * "Popular this week" = published reviews ranked by the likes they received
+     * in the last 7 days. "New from friends" = newest reviews from followed users.
+     */
+    fun loadReviews() {
         if (reviewsLoading) return
-        if (!reset && _reviewsLoaded.value == true && reviewsPage >= reviewsLastPage) return
-
-        val page = if (reset) 1 else reviewsPage + 1
         reviewsLoading = true
+
         viewModelScope.launch {
-            val response = repository.getPopularReviews(page)
-            if (response != null && response.success) {
-                val mapped = response.data.orEmpty().map { it.toReview() }
-                _popularReviews.value = if (reset) mapped else _popularReviews.value.orEmpty() + mapped
-                reviewsPage = response.pagination?.current_page ?: page
-                reviewsLastPage = response.pagination?.last_page ?: page
-            }
+            val popularResponse = repository.getPopularReviews()
+            val friendsResponse = if (userId > 0) {
+                repository.getReviewsFromFriends(userId)
+            } else null
+
+            _popularReviews.value = if (popularResponse?.success == true) {
+                popularResponse.data.orEmpty().map { it.toReview() }
+            } else emptyList()
+
+            _friendsReviews.value = if (friendsResponse?.success == true) {
+                friendsResponse.data.orEmpty().map { it.toReview() }
+            } else emptyList()
+
             _reviewsLoaded.value = true
             reviewsLoading = false
+        }
+    }
+
+    /** First load only: the List tab is fetched when the user opens it. */
+    fun ensureHomeLists() {
+        if (_listsLoaded.value != true && !listsLoading) loadLists()
+    }
+
+    /**
+     * Loads the three Home > List sections in one request (10 rows each).
+     * Sections without rows stay empty and the fragment hides them entirely.
+     */
+    fun loadLists() {
+        if (listsLoading) return
+        listsLoading = true
+
+        viewModelScope.launch {
+            val sections = if (userId > 0) repository.getHomeListSections(userId) else null
+
+            _popularLists.value = sections?.popular_this_week.orEmpty().map { it.toModel() }
+            _listsFromFriends.value = sections?.new_from_friends.orEmpty().map { it.toModel() }
+            _listsPopularWithFriends.value = sections?.popular_with_friends.orEmpty().map { it.toModel() }
+
+            _listsLoaded.value = true
+            listsLoading = false
         }
     }
 
@@ -243,12 +344,17 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             reviewText = content,
             reviewDate = watched,
             dateLabel = formatDateLabel(watched),
-            userId = 0,
+            userId = user_id,
             movieId = id,
             isLiked = is_liked,
             isRewatch = is_rewatched,
             isSpoiler = is_spoiler,
-            diaryId = diary_id
+            diaryId = diary_id,
+            // Author block shown on the right of the Home > Review row.
+            userName = username.orEmpty(),
+            userAvatar = profile_photo.orEmpty(),
+            authorIsOfficial = is_official,
+            likeCount = like_count
         )
     }
 

@@ -491,9 +491,34 @@ class MovieRepository {
         }
     }
     
-    suspend fun getPopularReviews(page: Int): com.komputerkit.moview.data.api.ApiResponse<List<com.komputerkit.moview.data.api.UserReviewDto>>? = withContext(Dispatchers.IO) {
+    suspend fun getPopularReviews(limit: Int = 10): com.komputerkit.moview.data.api.ApiResponse<List<com.komputerkit.moview.data.api.UserReviewDto>>? = withContext(Dispatchers.IO) {
         try {
-            apiService.getPopularReviews(page)
+            apiService.getPopularReviews(limit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
+        }
+    }
+
+    /** Reviews written by the users this account follows (Home > "New from friends"). */
+    suspend fun getReviewsFromFriends(userId: Int, limit: Int = 10): com.komputerkit.moview.data.api.ApiResponse<List<com.komputerkit.moview.data.api.UserReviewDto>>? = withContext(Dispatchers.IO) {
+        try {
+            apiService.getReviewsFromFriends(userId, limit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
+        }
+    }
+
+    /** Home > List sections (popular this week / new from friends / popular with friends). */
+    suspend fun getHomeListSections(userId: Int, limit: Int = 10): com.komputerkit.moview.data.api.HomeListSectionsDto? = withContext(Dispatchers.IO) {
+        try {
+            val response = apiService.getHomeListSections(userId, limit)
+            if (response.success) response.data else null
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

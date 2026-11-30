@@ -55,15 +55,12 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:background="@color/dark_background"
+        style="@style/Widget.Moview.TabLayout"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/header"
-        app:tabIndicatorColor="@color/toggle_active"
-        app:tabIndicatorHeight="2dp"
-        app:tabMode="fixed"
-        app:tabSelectedTextColor="@color/text_primary"
-        app:tabTextAppearance="@style/TabTextStyle.Compact"
-        app:tabTextColor="@color/text_secondary" />
+        app:tabGravity="fill"
+        app:tabMode="fixed" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rv_lists"

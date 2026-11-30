@@ -174,6 +174,117 @@ class FilmListApiController extends Controller
     }
 
     /**
+     * GET /home/lists?user_id=&limit= - the three Home > List sections.
+     *
+     * No pagination (10 rows per section at most). Every section only returns
+     * public lists from active owners, and a list is only listed once: when it
+     * qualifies for more than one section it stays in the first one (the same
+     * order the app shows them).
+     *
+     *   popular_this_week    most likes received in the last 7 days (>= 1)
+     *   new_from_friends     newest lists by the users the viewer follows
+     *   popular_with_friends most likes from followed users (>= 1, never own)
+     */
+    public function homeListSections(Request $request)
+    {
+        $viewerId = (int) $request->get('user_id', 0);
+        $limit = min(10, max(1, (int) $request->get('limit', 10)));
+        $since = now()->subDays(7)->toDateTimeString();
+
+        $followedIds = $viewerId > 0
+            ? DB::table('followers')
+                ->where('follower_id', $viewerId)
+                ->pluck('user_id')
+                ->map(fn ($id) => (int) $id)
+                ->all()
+            : [];
+
+        // Same row shape as the film's Lists screen / Profile > Liked > Lists.
+        $baseQuery = fn () => FilmList::query()
+            ->select('film_lists.*')
+            ->withCount('items')
+            ->withCount('likes as like_count')
+            ->with('user.userProfile')
+            ->where('visibility', FilmList::VISIBILITY_PUBLIC)
+            // A banned owner's lists disappear from every surface.
+            ->whereHas('user', fn ($q) => $q->where('status', 'active'));
+
+        $weeklyLikes = '(SELECT COUNT(*) FROM film_list_likes fll'
+            . ' WHERE fll.film_list_id = film_lists.id AND fll.created_at >= ?)';
+
+        $popular = $baseQuery()
+            ->whereExists(function ($sub) use ($since) {
+                $sub->select(DB::raw(1))
+                    ->from('film_list_likes')
+                    ->whereColumn('film_list_likes.film_list_id', 'film_lists.id')
+                    ->where('film_list_likes.created_at', '>=', $since);
+            })
+            ->orderByRaw("$weeklyLikes DESC", [$since])
+            ->orderByDesc('film_lists.id')
+            ->limit($limit)
+            ->get();
+
+        $newFromFriends = empty($followedIds) ? collect() : $baseQuery()
+            ->whereIn('user_id', $followedIds)
+            ->where('user_id', '!=', $viewerId)
+            ->orderByDesc('film_lists.created_at')
+            ->orderByDesc('film_lists.id')
+            ->limit($limit)
+            ->get();
+
+        $popularWithFriends = empty($followedIds) ? collect() : $baseQuery()
+            ->where('user_id', '!=', $viewerId)
+            ->whereExists(function ($sub) use ($followedIds) {
+                $sub->select(DB::raw(1))
+                    ->from('film_list_likes')
+                    ->whereColumn('film_list_likes.film_list_id', 'film_lists.id')
+                    ->whereIn('film_list_likes.user_id', $followedIds);
+            })
+            ->orderByRaw(
+                '(SELECT COUNT(*) FROM film_list_likes fll WHERE fll.film_list_id = film_lists.id'
+                . ' AND fll.user_id IN (' . implode(',', $followedIds) . ')) DESC'
+            )
+            ->orderByDesc('film_lists.id')
+            ->limit($limit)
+            ->get();
+
+        // One list per tab: first section wins, the rest skip it.
+        $seen = [];
+        $dedupe = function ($lists) use (&$seen) {
+            return $lists->reject(function (FilmList $list) use (&$seen) {
+                if (isset($seen[$list->id])) {
+                    return true;
+                }
+
+                $seen[$list->id] = true;
+
+                return false;
+            })->values();
+        };
+
+        $popular = $dedupe($popular);
+        $newFromFriends = $dedupe($newFromFriends);
+        $popularWithFriends = $dedupe($popularWithFriends);
+
+        $covers = $this->coverLookup(
+            $popular->pluck('id')
+                ->merge($newFromFriends->pluck('id'))
+                ->merge($popularWithFriends->pluck('id'))
+                ->all(),
+            $viewerId
+        );
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'popular_this_week' => $popular->map(fn (FilmList $list) => $this->formatList($list, $covers))->values(),
+                'new_from_friends' => $newFromFriends->map(fn (FilmList $list) => $this->formatList($list, $covers))->values(),
+                'popular_with_friends' => $popularWithFriends->map(fn (FilmList $list) => $this->formatList($list, $covers))->values(),
+            ],
+        ]);
+    }
+
+    /**
      * GET /users/{userId}/liked-lists - lists the user liked, newest like first.
      *
      * Same row shape as listsForMovie() so the app reuses the list row from the

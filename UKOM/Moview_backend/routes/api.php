@@ -51,8 +51,11 @@ Route::prefix('v1')->group(function () {
     Route::get('/popular-this-week', [MovieApiController::class, 'popularThisWeek']);
     Route::get('/recent-reviews', [MovieApiController::class, 'recentReviews']);
     Route::get('/popular-reviews', [MovieApiController::class, 'popularReviews']);
+    Route::get('/home/reviews-from-friends', [MovieApiController::class, 'reviewsFromFriends']);
     Route::get('/home/popular-with-friends', [MovieApiController::class, 'popularWithFriends']);
     Route::get('/home/film-interest', [MovieApiController::class, 'filmInterest']);
+    // Home > List: Popular this week / New from friends / Popular with friends.
+    Route::get('/home/lists', [\App\Http\Controllers\Api\FilmListApiController::class, 'homeListSections']);
     Route::get('/now-showing', [MovieApiController::class, 'nowShowing']);
     Route::get('/preorder', [MovieApiController::class, 'preorder']);
     Route::get('/upcoming', [MovieApiController::class, 'upcoming']);

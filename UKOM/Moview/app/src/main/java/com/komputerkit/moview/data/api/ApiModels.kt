@@ -46,6 +46,16 @@ data class HomeResponse(
     val new_from_friends: List<FriendReviewDto>
 )
 
+/**
+ * Home > List tab: the three list sections in one payload. Each section is
+ * already capped at 10 rows server-side and a list never appears twice.
+ */
+data class HomeListSectionsDto(
+    val popular_this_week: List<FilmListDto> = emptyList(),
+    val new_from_friends: List<FilmListDto> = emptyList(),
+    val popular_with_friends: List<FilmListDto> = emptyList()
+)
+
 data class ScheduleDto(
     val schedule_id: Int,
     val cinema_name: String,
@@ -702,13 +712,16 @@ data class UserReviewDto(
     val is_spoiler: Boolean,
     val created_at: String,
     val diary_id: Int = 0,
-    // Author block: only sent by the "liked reviews" endpoint (whose reviews
-    // these are), so the row can show their avatar and @username.
+    // Author block: sent by the review endpoints that show whose review it is
+    // (liked reviews, Home > Review sections), so the row can show the author's
+    // avatar and @username.
     val user_id: Int = 0,
     val username: String? = null,
     val display_name: String? = null,
     val profile_photo: String? = null,
-    val is_official: Boolean = false
+    val is_official: Boolean = false,
+    /** Likes the review received in the last 7 days (0 when not sent). */
+    val like_count: Int = 0
 )
 
 data class ReviewDetailDto(

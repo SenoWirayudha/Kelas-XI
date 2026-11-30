@@ -425,7 +425,6 @@
                     android:layout_height="wrap_content"
                     android:clipToPadding="false"
                     android:overScrollMode="never"
-                    android:paddingHorizontal="12dp"
                     tools:listitem="@layout/item_film_list" />
             </LinearLayout>
 
