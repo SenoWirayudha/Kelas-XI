@@ -23,6 +23,7 @@ data class CinemaSchedule(
     val cinemaId: String,
     val cinemaName: String,
     val serviceName: String = "",
+    val studioName: String = "",   // "Studio 4"
     val studioType: String,     // "REGULAR 2D"
     val priceRange: String,     // "Rp35.000 – Rp40.000"
     val brand: CinemaBrand,
@@ -100,7 +101,7 @@ data class BookingData(
     val movieTitle: String,
     val moviePosterUrl: String,
     val movieRating: Double,
-    val movieAgeRating: String,
+    val movieAgeRating: String? = null,
     val serviceName: String = "",
     val cinemaName: String,
     val studioName: String,

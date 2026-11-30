@@ -91,6 +91,20 @@
                 </div>
                 
                 <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Klasifikasi usia (LSF)</label>
+                    <select name="lsf_rating" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 @error('lsf_rating') border-red-500 @enderror">
+                        <option value="" {{ old('lsf_rating', $film->lsf_rating ?? '') === '' ? 'selected' : '' }}>Tidak ada / belum ditetapkan</option>
+                        @foreach(\App\Support\AgeRating::LSF_OPTIONS as $lsfOption)
+                            <option value="{{ $lsfOption }}" {{ old('lsf_rating', $film->lsf_rating ?? '') === $lsfOption ? 'selected' : '' }}>{{ $lsfOption }}</option>
+                        @endforeach
+                    </select>
+                    <p class="mt-1 text-xs text-gray-500">Dipakai lebih dulu di semua tampilan. Kosongkan untuk memakai Age Rating internasional.</p>
+                    @error('lsf_rating')
+                        <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div>
                     <label class="block text-sm font-medium text-gray-700 mb-2">Age Rating</label>
                     <select name="age_rating" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
                         <option value="">Select age rating</option>

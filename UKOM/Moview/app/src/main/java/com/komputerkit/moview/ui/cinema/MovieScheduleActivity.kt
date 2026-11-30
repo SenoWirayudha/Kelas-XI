@@ -27,6 +27,8 @@ import com.komputerkit.moview.data.api.RetrofitClient
 import com.komputerkit.moview.ui.cinema.adapter.CinemaScheduleAdapter
 import com.komputerkit.moview.ui.cinema.adapter.DateTabAdapter
 import com.komputerkit.moview.ui.cinema.model.*
+import com.komputerkit.moview.ui.common.AgeRatingWarning
+import com.komputerkit.moview.util.AgeRating
 import com.komputerkit.moview.util.CityLocator
 import com.komputerkit.moview.util.ServerConfig
 import com.komputerkit.moview.util.showSnackbar
@@ -49,7 +51,8 @@ class MovieScheduleActivity : AppCompatActivity() {
     private var moviePosterUrl: String = ""
     private var movieBackdropUrl: String = ""
     private var movieRating: Double = 0.0
-    private var movieAgeRating: String = "SU"
+    private var movieAgeRating: String? = null
+    private var movieLsfRating: String? = null
     private var movieGenre: String = ""
     private var movieDuration: String = ""
     private var movieDirector: String = ""
@@ -87,7 +90,8 @@ class MovieScheduleActivity : AppCompatActivity() {
         moviePosterUrl = intent.getStringExtra(EXTRA_POSTER_URL) ?: ""
         movieBackdropUrl = intent.getStringExtra(EXTRA_BACKDROP_URL) ?: ""
         movieRating = intent.getDoubleExtra(EXTRA_RATING, 0.0)
-        movieAgeRating = intent.getStringExtra(EXTRA_AGE_RATING) ?: "SU"
+        movieAgeRating = intent.getStringExtra(EXTRA_AGE_RATING)
+        movieLsfRating = intent.getStringExtra(EXTRA_LSF_RATING)
         movieGenre = intent.getStringExtra(EXTRA_GENRE) ?: ""
         movieDuration = intent.getStringExtra(EXTRA_DURATION) ?: ""
         movieDirector = intent.getStringExtra(EXTRA_DIRECTOR) ?: ""
@@ -168,7 +172,10 @@ class MovieScheduleActivity : AppCompatActivity() {
         binding.tvGenre.text = movieGenre
         binding.tvDuration.text = movieDuration
         binding.tvDirector.text = movieDirector
-        binding.tvAgeRating.text = movieAgeRating
+        val displayAgeRating = AgeRating.display(movieLsfRating, movieAgeRating)
+        binding.layoutAgeRating.visibility =
+            if (displayAgeRating == null) View.GONE else View.VISIBLE
+        binding.tvAgeRating.text = displayAgeRating.orEmpty()
         if (movieRating > 0) {
             binding.tvRating.text = String.format("%.1f", movieRating)
             binding.tvStars.text = ratingToStars(movieRating)
@@ -268,18 +275,20 @@ class MovieScheduleActivity : AppCompatActivity() {
                 movieTitle = movieTitle,
                 moviePosterUrl = moviePosterUrl,
                 movieRating = movieRating,
-                movieAgeRating = movieAgeRating,
+                movieAgeRating = AgeRating.display(movieLsfRating, movieAgeRating),
                 serviceName = cinema.serviceName,
                 cinemaName = cinema.cinemaName,
-                studioName = cinema.studioType,
+                studioName = cinema.studioName,
                 studioType = cinema.studioType,
                 showDate = dateStr,
                 showTime = time,
                 ticketPrice = extractPrice(cinema.priceRange)
             )
-            val intent = Intent(this, SeatSelectionActivity::class.java)
-            intent.putExtra(SeatSelectionActivity.EXTRA_BOOKING, bookingData)
-            startActivity(intent)
+            AgeRatingWarning.showIfLsf21Plus(this, movieLsfRating) {
+                val intent = Intent(this, SeatSelectionActivity::class.java)
+                intent.putExtra(SeatSelectionActivity.EXTRA_BOOKING, bookingData)
+                startActivity(intent)
+            }
         }
     }
 
@@ -592,6 +601,7 @@ class MovieScheduleActivity : AppCompatActivity() {
         const val EXTRA_BACKDROP_URL = "extra_backdrop_url"
         const val EXTRA_RATING = "extra_rating"
         const val EXTRA_AGE_RATING = "extra_age_rating"
+        const val EXTRA_LSF_RATING = "extra_lsf_rating"
         const val EXTRA_GENRE = "extra_genre"
         const val EXTRA_DURATION = "extra_duration"
         const val EXTRA_DIRECTOR = "extra_director"

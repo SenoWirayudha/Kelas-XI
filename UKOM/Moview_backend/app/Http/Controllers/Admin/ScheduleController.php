@@ -15,19 +15,26 @@ use Illuminate\Validation\ValidationException;
 
 class ScheduleController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $query = Schedule::with(['movie', 'studio.cinema'])
+        // Regular shows live in the schedules table with event_id = NULL; festival
+        // sessions are the same table tagged with an event_id. Each tab queries
+        // only its own kind, so counts, pagination and filters never mix them.
+        $tab = $this->listTab($request->query('tab'));
+
+        $regulerCount = $this->listQuery('reguler')->count();
+        $festivalCount = $this->listQuery('festival')->count();
+
+        $schedules = $this->listQuery($tab)
+            ->with($tab === 'festival'
+                ? ['movie', 'event', 'studio.cinema']
+                : ['movie', 'studio.cinema'])
             ->orderBy('show_date', 'desc')
-            ->orderBy('show_time', 'desc');
+            ->orderBy('show_time', 'desc')
+            ->paginate(20)
+            ->withQueryString();
 
-        if ($this->isManager()) {
-            $query->whereHas('studio', fn($q) => $q->where('cinema_id', $this->scopedCinemaId()));
-        }
-
-        $schedules = $query->paginate(20)->withQueryString();
-
-        return view('admin.schedules.index', compact('schedules'));
+        return view('admin.schedules.index', compact('schedules', 'tab', 'regulerCount', 'festivalCount'));
     }
 
     public function create()
@@ -90,11 +97,10 @@ class ScheduleController extends Controller
 
         $return = ReturnUrl::resolve($request, route($this->panelRoute('schedules.index')));
 
-        $countQuery = Schedule::query();
-
-        if ($this->isManager()) {
-            $countQuery->whereHas('studio', fn($q) => $q->where('cinema_id', $this->scopedCinemaId()));
-        }
+        // Fit the page against the tab the deletion came from (the return URL
+        // carries ?tab=...), otherwise the totals of the two lists differ.
+        $returnParams = ReturnUrl::query($return);
+        $countQuery = $this->listQuery($this->listTab($returnParams['tab'] ?? null));
 
         return redirect(ReturnUrl::fitPage($return, $countQuery->count(), 20))
             ->with('success', 'Jadwal berhasil dihapus.');
@@ -245,6 +251,32 @@ class ScheduleController extends Controller
         $prices = array_column($rows, 'price');
 
         return ['min' => min($prices), 'max' => max($prices), 'rows' => $rows];
+    }
+
+    /** Only two tabs exist; anything else falls back to the regular list. */
+    private function listTab(mixed $value): string
+    {
+        return $value === 'festival' ? 'festival' : 'reguler';
+    }
+
+    /**
+     * Base query for one tab, already limited to the manager's cinema.
+     * The event_id split is explicit here rather than hidden in the view.
+     */
+    private function listQuery(string $tab)
+    {
+        $query = Schedule::query()
+            ->when(
+                $tab === 'festival',
+                fn ($q) => $q->whereNotNull('event_id'),
+                fn ($q) => $q->whereNull('event_id')
+            );
+
+        if ($this->isManager()) {
+            $query->whereHas('studio', fn($q) => $q->where('cinema_id', $this->scopedCinemaId()));
+        }
+
+        return $query;
     }
 
     private function authorizeStudio($studioId): void

@@ -10,6 +10,7 @@ data class TheatricalMovie(
     val genre: String? = null,
     val year: Int? = null,
     val ageRating: String? = null,
+    val lsfRating: String? = null,
     val releaseType: String? = null,  // "theatrical" / "streaming" (Coming Soon section)
     val countryCode: String? = null,
     val countryName: String? = null

@@ -261,6 +261,7 @@ class MovieScheduleViewModel(application: Application) : AndroidViewModel(applic
                     cinemaId = cinemaName,
                     cinemaName = cinemaName,
                     serviceName = first.service_name?.trim().orEmpty(),
+                    studioName = studioName,
                     studioType = first.studio_type?.takeIf { it.isNotBlank() } ?: studioName,
                     priceRange = formatPriceRange(
                         (first.price_min ?: first.ticket_price).toInt(),

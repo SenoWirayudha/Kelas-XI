@@ -25,6 +25,7 @@ data class Movie(
     val directorId: Int? = null,
     val duration: String? = null,
     val pgRating: String? = null,
+    val lsfRating: String? = null,
     val watchedCount: String? = null,
     val reviewCount: String? = null,
     val ratingDistribution: List<Int> = List(10) { 0 },  // 10 buckets: 0.5, 1.0, ..., 5.0

@@ -101,7 +101,9 @@ class OrderSummaryActivity : AppCompatActivity() {
         val fmt = NumberFormat.getNumberInstance(Locale("id", "ID"))
 
         binding.tvMovieTitle.text = booking.movieTitle
-        binding.tvAgeRating.text = booking.movieAgeRating
+        val ageRating = booking.movieAgeRating?.trim().orEmpty()
+        binding.cardAgeRating.visibility = if (ageRating.isEmpty()) View.GONE else View.VISIBLE
+        binding.tvAgeRating.text = ageRating
         // Venue, then studio when the session knows it (festival sessions used to
         // arrive without one, which left a dangling comma).
         val venueParts = listOf(booking.cinemaName, booking.studioName)

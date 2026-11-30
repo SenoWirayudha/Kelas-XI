@@ -74,7 +74,7 @@
                         <span>•</span>
                         <span>{{ $movie->duration }} min</span>
                         <span>•</span>
-                        <span class="px-2 py-1 border border-white rounded">{{ $movie->age_rating ?? 'NR' }}</span>
+                        <span class="px-2 py-1 border border-white rounded">{{ \App\Support\AgeRating::display($movie->lsf_rating, $movie->age_rating) ?? 'NR' }}</span>
                     </div>
                     <div class="flex items-center space-x-6 mb-4">
                         <div class="flex items-center">

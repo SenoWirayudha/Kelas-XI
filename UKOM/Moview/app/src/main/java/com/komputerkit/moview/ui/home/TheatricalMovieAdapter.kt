@@ -10,6 +10,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.komputerkit.moview.data.model.Movie
 import com.komputerkit.moview.data.model.TheatricalMovie
 import com.komputerkit.moview.databinding.ItemTheatricalMovieBinding
+import com.komputerkit.moview.util.AgeRating
 import com.komputerkit.moview.util.MovieActionsHelper
 import com.komputerkit.moview.util.loadThumbnail
 import java.text.SimpleDateFormat
@@ -66,8 +67,8 @@ class TheatricalMovieAdapter(
             binding.tvMovieInfo.text = parts.joinToString(" • ")
             binding.tvMovieInfo.visibility = if (parts.isEmpty()) View.GONE else View.VISIBLE
 
-            // Age rating badge (always shown if present, regardless of section)
-            val rating = movie.ageRating?.takeIf { it.isNotBlank() && it != "NR" }
+            // Age rating badge: LSF first, then the international rating.
+            val rating = AgeRating.display(movie.lsfRating, movie.ageRating)
             if (rating != null) {
                 binding.tvAgeRating.visibility = View.VISIBLE
                 binding.tvAgeRating.text = rating

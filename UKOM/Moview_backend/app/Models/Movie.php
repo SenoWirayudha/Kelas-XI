@@ -69,6 +69,7 @@ class Movie extends Model
         'release_year',
         'duration',
         'age_rating',
+        'lsf_rating',
         'synopsis',
         'trailer_url',
         'default_poster_path',

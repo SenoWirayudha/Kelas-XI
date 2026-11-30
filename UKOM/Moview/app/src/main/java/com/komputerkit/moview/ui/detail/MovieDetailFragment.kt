@@ -22,6 +22,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import com.bumptech.glide.Glide
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.komputerkit.moview.util.AgeRating
 import com.komputerkit.moview.util.SkeletonLoader
 import com.komputerkit.moview.util.postponeEnterUntilLaidOut
 import com.komputerkit.moview.util.runAfterEnterTransition
@@ -273,11 +274,7 @@ class MovieDetailFragment : Fragment() {
                 binding.tvSepDuration1.visibility = View.VISIBLE
                 binding.tvSepDuration2.visibility = View.GONE
             }
-            val pgText = when {
-                movie.pgRating.isNullOrBlank() -> "NR"
-                movie.pgRating.equals("Not Rated", ignoreCase = true) -> "NR"
-                else -> movie.pgRating
-            }
+            val pgText = AgeRating.display(movie.lsfRating, movie.pgRating) ?: "NR"
             binding.tvPgRating.text = pgText
             binding.tvGenre.text = movie.genre ?: "Unknown Genre"
             binding.tvDirector.text = movie.director ?: "Unknown Director"

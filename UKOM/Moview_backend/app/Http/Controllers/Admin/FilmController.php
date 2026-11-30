@@ -12,6 +12,7 @@ use App\Models\Country;
 use App\Models\Language;
 use App\Models\ProductionHouse;
 use App\Models\Theme;
+use App\Support\AgeRating;
 use App\Support\ReturnUrl;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -362,6 +363,7 @@ class FilmController extends Controller
             'release_year' => 'required|integer|min:1800|max:' . (date('Y') + 10),
             'duration' => 'nullable|integer|min:1',
             'age_rating' => 'nullable|string|max:10',
+            'lsf_rating' => 'nullable|in:' . implode(',', AgeRating::LSF_OPTIONS),
             'status' => 'required|in:draft,published',
             'synopsis' => 'nullable|string',
             'trailer_url' => 'nullable|url|max:500',
@@ -557,6 +559,7 @@ class FilmController extends Controller
             'release_year' => 'required|integer|min:1800|max:' . (date('Y') + 10),
             'duration' => 'nullable|integer|min:1',
             'age_rating' => 'nullable|string|max:10',
+            'lsf_rating' => 'nullable|in:' . implode(',', AgeRating::LSF_OPTIONS),
             'status' => 'required|in:draft,published',
             'synopsis' => 'nullable|string',
             'trailer_url' => 'nullable|url|max:500',
@@ -820,6 +823,7 @@ class FilmController extends Controller
             'release_year' => $originalMovie->release_year,
             'duration' => $originalMovie->duration,
             'age_rating' => $originalMovie->age_rating,
+            'lsf_rating' => $originalMovie->lsf_rating,
             'synopsis' => $originalMovie->synopsis,
             'status' => 'draft', // Always create as draft
         ]);

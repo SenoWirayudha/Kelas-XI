@@ -1213,6 +1213,7 @@ class MovieRepository {
                     directorId = movie.directors?.firstOrNull()?.id,
                     duration = movie.duration,
                     pgRating = movie.rating,
+                    lsfRating = movie.lsf_rating,
                     watchedCount = movie.statistics?.watched_count?.toString(),
                     reviewCount = movie.statistics?.reviews_count?.toString(),
                     ratingDistribution = buildRatingDistribution(movie.statistics?.rating_distribution),
@@ -2130,7 +2131,8 @@ class MovieRepository {
                         hasSchedule = dto.has_schedule,
                         genre = dto.genre,
                         year = dto.year,
-                        ageRating = dto.age_rating
+                        ageRating = dto.age_rating,
+                        lsfRating = dto.lsf_rating
                     )
                 }
             } else {
@@ -2156,7 +2158,8 @@ class MovieRepository {
                         hasSchedule = dto.has_schedule,
                         genre = dto.genre,
                         year = dto.year,
-                        ageRating = dto.age_rating
+                        ageRating = dto.age_rating,
+                        lsfRating = dto.lsf_rating
                     )
                 }
             } else {
@@ -2182,7 +2185,8 @@ class MovieRepository {
                         hasSchedule = dto.has_schedule,
                         genre = dto.genre,
                         year = dto.year,
-                        ageRating = dto.age_rating
+                        ageRating = dto.age_rating,
+                        lsfRating = dto.lsf_rating
                     )
                 }
             } else {
@@ -2209,6 +2213,7 @@ class MovieRepository {
                         genre = dto.genre,
                         year = dto.year,
                         ageRating = dto.age_rating,
+                        lsfRating = dto.lsf_rating,
                         releaseType = dto.release_type,
                         countryCode = dto.country_code,
                         countryName = dto.country_name
@@ -2840,6 +2845,7 @@ class MovieRepository {
             genre = genre,
             year = year,
             ageRating = age_rating,
+            lsfRating = lsf_rating,
             releaseType = release_type,
             countryCode = country_code,
             countryName = country_name
