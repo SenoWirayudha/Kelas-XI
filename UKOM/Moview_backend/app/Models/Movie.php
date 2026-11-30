@@ -54,11 +54,14 @@ class Movie extends Model
     }
 
     /**
-     * Filter rows whose primary release year equals the given year.
+     * Filter rows by the release year the admin entered (`movies.release_year`).
+     *
+     * The derived primary release date is intentionally NOT used here: it may point at a
+     * festival/premiere row in a different year and would hide the film from its own year.
      */
     public function scopeOfReleaseYear(Builder $query, int $year): Builder
     {
-        return $query->whereRaw(static::primaryReleaseYearSql() . ' = ?', [$year]);
+        return $query->where($this->getTable() . '.release_year', $year);
     }
     protected $fillable = [
         'title',

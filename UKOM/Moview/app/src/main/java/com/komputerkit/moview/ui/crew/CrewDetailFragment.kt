@@ -44,6 +44,9 @@ class CrewDetailFragment : Fragment() {
     private var nationality: String? = null
 
     private var loadedPersonId: Int? = null
+
+    /** Shared swipe-between-tabs component (Bio / per-role filmography). */
+    private var swipePager: com.komputerkit.moview.ui.common.SwipeTabPager? = null
     private var loadingJob: Job? = null
 
     override fun onCreateView(
@@ -186,6 +189,45 @@ class CrewDetailFragment : Fragment() {
         val restoreIndex = roles.indexOfFirst { it.name == selectedRole?.name }.takeIf { it >= 0 } ?: 0
         binding.tabLayout.selectTab(binding.tabLayout.getTabAt(restoreIndex))
         showRoleContent(roles[restoreIndex])
+
+        setupTabSwipe()
+    }
+
+    /**
+     * Swipe across the role tabs with the shared [SwipeTabPager] component (the same one
+     * used by Edit Profile / Profile > Liked / film detail): the content follows the
+     * finger, the indicator line follows continuously, and the tab only flips once the
+     * snap finished. Bio and the role filmographies are bound synchronously, so the new
+     * page is already correct when it slides in (no flash of the previous tab).
+     */
+    private fun setupTabSwipe() {
+        // setupTabs() runs again after a reload: drop the previous wiring first.
+        swipePager?.detach()
+
+        swipePager = com.komputerkit.moview.ui.common.SwipeTabPager(
+            context = requireContext(),
+            tabLayout = binding.tabLayout,
+            tabCount = { roles.size },
+            currentIndex = { binding.tabLayout.selectedTabPosition },
+            pagesForTab = { index ->
+                // Tab 0 is always "Bio"; every other tab is a filmography grid.
+                if (roles.getOrNull(index)?.name == "Bio") {
+                    listOf(binding.bioSection)
+                } else {
+                    listOf(binding.rvFilmography)
+                }
+            },
+            selectTab = { index -> binding.tabLayout.getTabAt(index)?.select() },
+            isBlocked = { event ->
+                com.komputerkit.moview.ui.common.SwipeTabPager
+                    .isOverHorizontalScroller(binding.root, event)
+            },
+            // Local data: showRoleContent() binds the target tab before the swipe lands.
+            isContentReady = { true }
+        ).apply {
+            attach(binding.rvFilmography)
+            attachTo(binding.bioSection, binding.root)
+        }
     }
 
     private fun showRoleContent(role: Role) {
@@ -271,6 +313,8 @@ class CrewDetailFragment : Fragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        swipePager?.detach()
+        swipePager = null
         _binding = null
     }
 }

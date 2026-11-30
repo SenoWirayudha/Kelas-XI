@@ -22,6 +22,7 @@ class MovieWatchedUsersFragment : Fragment() {
     private val viewModel: MovieWatchedUsersViewModel by viewModels()
 
     private lateinit var adapter: MovieWatchedUsersAdapter
+    private var swipePager: com.komputerkit.moview.ui.common.SwipeTabPager? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -36,19 +37,10 @@ class MovieWatchedUsersFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
 
         setupToolbar()
-        setupTabs()
         setupRecycler()
         setupObservers()
+        setupTabs()
         setupTabSwipe()
-
-        when (args.initialTab.lowercase()) {
-            "liked" -> binding.tabLayout.getTabAt(1)?.select()
-            "friends" -> binding.tabLayout.getTabAt(2)?.select()
-            else -> {
-                binding.tabLayout.getTabAt(0)?.select()
-                viewModel.loadUsers(args.movieId, WatchedUsersFilter.EVERYONE, args.entrySource)
-            }
-        }
     }
 
     private fun setupToolbar() {
@@ -61,20 +53,46 @@ class MovieWatchedUsersFragment : Fragment() {
         binding.tabLayout.addTab(binding.tabLayout.newTab().setText("Liked"))
         binding.tabLayout.addTab(binding.tabLayout.newTab().setText("Friends"))
 
+        // First entry: the tab this screen was opened with. Coming back from a detail
+        // screen, rotation or process death: the tab the ViewModel remembers.
+        if (viewModel.tabPosition !in 0..2) {
+            viewModel.tabPosition = initialTabIndex()
+        }
+        val restoredTab = viewModel.tabPosition
+
+        // Selected before the listener exists, so nothing writes index 0 over it and
+        // the indicator is already on the right tab on the first frame.
+        binding.tabLayout.getTabAt(restoredTab)?.select()
+        currentTab = restoredTab
+
         binding.tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) {
                 currentTab = tab.position
-                val filter = when (tab.position) {
-                    1 -> WatchedUsersFilter.LIKED
-                    2 -> WatchedUsersFilter.FRIENDS
-                    else -> WatchedUsersFilter.EVERYONE
-                }
-                viewModel.loadUsers(args.movieId, filter, args.entrySource)
+                viewModel.tabPosition = tab.position
+                loadTab(tab.position)
             }
 
             override fun onTabUnselected(tab: TabLayout.Tab?) = Unit
             override fun onTabReselected(tab: TabLayout.Tab?) = Unit
         })
+
+        // Same work a tap does, for the restored tab (the listener missed it).
+        loadTab(restoredTab)
+    }
+
+    private fun initialTabIndex(): Int = when (args.initialTab.lowercase()) {
+        "liked" -> 1
+        "friends" -> 2
+        else -> 0
+    }
+
+    private fun loadTab(position: Int) {
+        val filter = when (position) {
+            1 -> WatchedUsersFilter.LIKED
+            2 -> WatchedUsersFilter.FRIENDS
+            else -> WatchedUsersFilter.EVERYONE
+        }
+        viewModel.loadUsers(args.movieId, filter, args.entrySource)
     }
 
     private fun setupRecycler() {        adapter = MovieWatchedUsersAdapter { item ->
@@ -97,26 +115,24 @@ class MovieWatchedUsersFragment : Fragment() {
      * screen. Tapping a tab still works; both paths end in [selectTab].
      */
     private fun setupTabSwipe() {
-        val width = { binding.root.width.toFloat() }
-        val gesture = com.komputerkit.moview.util.PagerSwipeGesture(
+        swipePager = com.komputerkit.moview.ui.common.SwipeTabPager(
             context = requireContext(),
-            pageWidth = width,
-            translate = { offset ->
-                binding.rvUsers.translationX = offset
-                binding.tvEmpty.translationX = offset
+            tabLayout = binding.tabLayout,
+            tabCount = { binding.tabLayout.tabCount },
+            currentIndex = { binding.tabLayout.selectedTabPosition },
+            pagesForTab = { listOf(binding.rvUsers, binding.tvEmpty) },
+            selectTab = { position -> selectTab(position) },
+            isBlocked = { event ->
+                com.komputerkit.moview.ui.common.SwipeTabPager
+                    .isOverHorizontalScroller(binding.root, event)
             },
-            canGoLeft = { currentTab < TAB_COUNT - 1 },
-            canGoRight = { currentTab > 0 },
-            onSwipe = { direction -> selectTab(currentTab + direction) },
-            onDragEnd = {
-                binding.rvUsers.translationX = 0f
-                binding.tvEmpty.translationX = 0f
-            }
-        )
-
-        val listener = View.OnTouchListener { _, event -> gesture.onTouch(event) }
-        binding.rvUsers.setOnTouchListener(listener)
-        binding.tvEmpty.setOnTouchListener(listener)
+            // Same list for the 3 tabs: keep the page hidden until the new tab's users
+            // are bound, so the previous tab's rows are never flashed.
+            isContentReady = { viewModel.isLoading.value != true }
+        ).apply {
+            attach(binding.rvUsers)
+            attachTo(binding.root)
+        }
     }
 
     private var currentTab = 0
@@ -129,6 +145,7 @@ class MovieWatchedUsersFragment : Fragment() {
     private fun setupObservers() {        viewModel.users.observe(viewLifecycleOwner) { users ->
             adapter.submitList(users)
             binding.tvEmpty.isVisible = users.isEmpty() && viewModel.isLoading.value != true
+            swipePager?.notifyPageContentReady()
         }
 
         viewModel.isLoading.observe(viewLifecycleOwner) { isLoading ->
@@ -136,12 +153,16 @@ class MovieWatchedUsersFragment : Fragment() {
             binding.rvUsers.isVisible = !isLoading
             if (isLoading) {
                 binding.tvEmpty.isVisible = false
+            } else {
+                swipePager?.notifyPageContentReady()
             }
         }
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
+        swipePager?.detach()
+        swipePager = null
         _binding = null
     }
 

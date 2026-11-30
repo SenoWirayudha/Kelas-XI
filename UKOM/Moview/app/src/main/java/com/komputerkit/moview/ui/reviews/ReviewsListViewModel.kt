@@ -74,7 +74,14 @@ data class ReviewFilterState(
     }
 }
 
-class ReviewsListViewModel(application: Application) : AndroidViewModel(application) {
+class ReviewsListViewModel(
+    application: Application,
+    private val savedState: androidx.lifecycle.SavedStateHandle
+) : AndroidViewModel(application) {
+
+    private companion object {
+        const val KEY_SOURCE = "reviews_tab_source"
+    }
 
     private val repository = MovieRepository()
     private val prefs = application.getSharedPreferences("MoviewPrefs", Context.MODE_PRIVATE)
@@ -99,9 +106,22 @@ class ReviewsListViewModel(application: Application) : AndroidViewModel(applicat
     private val _isLoadingMore = MutableLiveData<Boolean>(false)
     val isLoadingMore: LiveData<Boolean> = _isLoadingMore
 
-    /** Kept in the view model, so the choice survives while the screen is alive. */
+    /**
+     * Kept in the view model so the tab/filters survive while the screen is alive,
+     * and in SavedStateHandle so the active tab also survives process death.
+     */
     var filterState: ReviewFilterState = ReviewFilterState()
         private set
+
+    init {
+        savedState.get<String>(KEY_SOURCE)?.let { source ->
+            filterState = filterState.copy(source = source)
+        }
+    }
+
+    private fun persistSource() {
+        savedState[KEY_SOURCE] = filterState.source
+    }
 
     /** Cache key includes the options, so a changed filter always refetches. */
     private fun currentKey(movieId: Int): String =
@@ -238,6 +258,7 @@ class ReviewsListViewModel(application: Application) : AndroidViewModel(applicat
     fun applyFilters(movieId: Int, state: ReviewFilterState) {
         if (state == filterState && loadedKey == currentKey(movieId)) return
         filterState = state
+        persistSource()
         reload(movieId)
     }
 
@@ -250,6 +271,7 @@ class ReviewsListViewModel(application: Application) : AndroidViewModel(applicat
     fun selectSource(movieId: Int, source: String) {
         if (filterState.source == source) return
         filterState = filterState.copy(source = source)
+        persistSource()
         reload(movieId)
     }
 

@@ -16,7 +16,6 @@ import com.komputerkit.moview.databinding.FragmentMovieListsBinding
 import com.komputerkit.moview.ui.common.FilterSheetDialog
 import com.komputerkit.moview.ui.common.FilterSheetOptions
 import com.komputerkit.moview.ui.common.FilterSheetResult
-import com.komputerkit.moview.util.PagerSwipeGesture
 import com.komputerkit.moview.util.SnackbarType
 import com.komputerkit.moview.util.postponeEnterUntilLaidOut
 import com.komputerkit.moview.util.showSnackbar
@@ -38,6 +37,7 @@ class MovieListsFragment : Fragment() {
 
     private lateinit var adapter: MovieListsAdapter
     private var currentTab = 0
+    private var swipePager: com.komputerkit.moview.ui.common.SwipeTabPager? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -153,27 +153,29 @@ class MovieListsFragment : Fragment() {
         else -> FilmListViewModel.SORT_LATEST
     }
 
-    /** Same pager feel as the Watch screen: tap a tab or swipe the content. */
+    /**
+     * Tap a tab or swipe the content. Shared component: the same gesture as Edit
+     * Profile's tab swipe, with an indicator that travels with the finger.
+     */
     private fun setupTabSwipe() {
-        val gesture = PagerSwipeGesture(
+        swipePager = com.komputerkit.moview.ui.common.SwipeTabPager(
             context = requireContext(),
-            pageWidth = { binding.root.width.toFloat() },
-            translate = { offset ->
-                binding.rvLists.translationX = offset
-                binding.tvEmpty.translationX = offset
+            tabLayout = binding.tabLayout,
+            tabCount = { binding.tabLayout.tabCount },
+            currentIndex = { binding.tabLayout.selectedTabPosition },
+            pagesForTab = { listOf(binding.rvLists, binding.tvEmpty) },
+            selectTab = { position -> selectTab(position) },
+            isBlocked = { event ->
+                com.komputerkit.moview.ui.common.SwipeTabPager
+                    .isOverHorizontalScroller(binding.root, event)
             },
-            canGoLeft = { currentTab < TAB_COUNT - 1 },
-            canGoRight = { currentTab > 0 },
-            onSwipe = { direction -> selectTab(currentTab + direction) },
-            onDragEnd = {
-                binding.rvLists.translationX = 0f
-                binding.tvEmpty.translationX = 0f
-            }
-        )
-
-        val listener = View.OnTouchListener { _, event -> gesture.onTouch(event) }
-        binding.rvLists.setOnTouchListener(listener)
-        binding.tvEmpty.setOnTouchListener(listener)
+            // The list is shared by the 5 tabs: wait for the new tab's rows instead of
+            // sliding in the previous tab's content.
+            isContentReady = { viewModel.isLoading.value != true }
+        ).apply {
+            attach(binding.rvLists)
+            attachTo(binding.root)
+        }
     }
 
     private fun selectTab(position: Int) {
@@ -184,12 +186,14 @@ class MovieListsFragment : Fragment() {
         viewModel.movieLists.observe(viewLifecycleOwner) { lists ->
             adapter.submitList(lists)
             updateEmptyState()
+            swipePager?.notifyPageContentReady()
         }
 
         viewModel.isLoading.observe(viewLifecycleOwner) { loading ->
             binding.progressBar.isVisible = loading
             binding.rvLists.isVisible = !loading
             updateEmptyState()
+            if (!loading) swipePager?.notifyPageContentReady()
         }
 
         viewModel.error.observe(viewLifecycleOwner) { message ->
@@ -216,6 +220,8 @@ class MovieListsFragment : Fragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        swipePager?.detach()
+        swipePager = null
         viewModel.clearMovieLists()
         _binding = null
     }

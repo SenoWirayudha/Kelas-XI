@@ -40,8 +40,17 @@ class LikesFragment : Fragment() {
     private var reviewsFooter: LoadingFooterAdapter? = null
     private var listsFooter: LoadingFooterAdapter? = null
     private var targetUserId = 0
-    private var currentTab = TAB_FILMS
-    private var savedScrollState: Pair<Int, Int>? = null
+    private var swipePager: com.komputerkit.moview.ui.common.SwipeTabPager? = null
+
+    /** Single source of truth: the ViewModel (restored tab + per-tab scroll). */
+    private var currentTab: Int
+        get() = viewModel.tabPosition.coerceIn(TAB_FILMS, TAB_LISTS)
+        set(value) {
+            viewModel.tabPosition = value
+        }
+
+    /** Tabs whose saved scroll has already been applied to this view. */
+    private val restoredScrollTabs = mutableSetOf<Int>()
     private var genreOptions: List<String> = emptyList()
     private var countryOptions: List<String> = emptyList()
     private var languageOptions: List<String> = emptyList()
@@ -53,6 +62,7 @@ class LikesFragment : Fragment() {
         savedInstanceState: Bundle?
     ): View {
         _binding = FragmentLikesBinding.inflate(inflater, container, false)
+        restoredScrollTabs.clear()
         return binding.root
     }
     
@@ -70,6 +80,45 @@ class LikesFragment : Fragment() {
         setupTabs()
         setupObservers()
         setupClickListeners()
+        setupSwipeBetweenTabs()
+    }
+
+    /**
+     * Swipe the content (or tap the tabs) to move between Films / Reviews / Lists.
+     * Shared component: same gesture as Edit Profile's tab swipe, with a continuous
+     * indicator. Tab data/logic is untouched — a commit only taps the tab.
+     */
+    private fun setupSwipeBetweenTabs() {
+        swipePager = com.komputerkit.moview.ui.common.SwipeTabPager(
+            context = requireContext(),
+            tabLayout = binding.tabLayout,
+            tabCount = { binding.tabLayout.tabCount },
+            currentIndex = { binding.tabLayout.selectedTabPosition },
+            pagesForTab = { index ->
+                when (index) {
+                    TAB_REVIEWS -> listOf(binding.rvLikedReviews)
+                    TAB_LISTS -> listOf(binding.rvLikedLists)
+                    else -> listOf(binding.rvLikes)
+                }
+            },
+            selectTab = { position -> binding.tabLayout.getTabAt(position)?.select() },
+            isBlocked = { event ->
+                com.komputerkit.moview.ui.common.SwipeTabPager
+                    .isOverHorizontalScroller(binding.root, event)
+            },
+            // Each tab has its own list + loader, so the neighbour can be prefetched while
+            // the finger is still dragging (the loaders are cached by key).
+            onPageNeeded = { tab ->
+                when (tab) {
+                    TAB_REVIEWS -> viewModel.loadLikedReviews(targetUserId)
+                    TAB_LISTS -> viewModel.loadLikedLists(targetUserId)
+                }
+            }
+        ).apply {
+            attach(binding.rvLikes, binding.rvLikedReviews, binding.rvLikedLists)
+            // Empty state / padding around the list must swipe too.
+            attachTo(binding.root)
+        }
     }
     
     // No reload on resume: the ViewModel keeps the loaded pages, so coming back
@@ -168,22 +217,34 @@ class LikesFragment : Fragment() {
         TAB_TITLES.forEach { title ->
             binding.tabLayout.addTab(binding.tabLayout.newTab().setText(title))
         }
+
+        // Restore the remembered tab BEFORE the listener exists: the indicator is
+        // already correct on the first frame and index 0 never overwrites it.
+        binding.tabLayout.getTabAt(currentTab)?.select()
+
         binding.tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) {
                 currentTab = tab.position
-                when (currentTab) {
-                    TAB_REVIEWS -> viewModel.loadLikedReviews(targetUserId)
-                    TAB_LISTS -> viewModel.loadLikedLists(targetUserId)
-                }
-                // The filter sheet only applies to the film grid.
-                binding.btnFilter.isVisible = currentTab == TAB_FILMS
-                updateTabUi()
+                showTab(tab.position)
             }
 
             override fun onTabUnselected(tab: TabLayout.Tab?) = Unit
 
             override fun onTabReselected(tab: TabLayout.Tab?) = Unit
         })
+
+        // Run the restored tab's own work (no listener was attached for it yet).
+        showTab(currentTab)
+    }
+
+    /** Same work a tab tap does: load that tab's source and refresh the content. */
+    private fun showTab(position: Int) {
+        when (position) {
+            TAB_REVIEWS -> viewModel.loadLikedReviews(targetUserId)
+            TAB_LISTS -> viewModel.loadLikedLists(targetUserId)
+        }
+        // The filter sheet only applies to the film grid.
+        binding.btnFilter.isVisible = position == TAB_FILMS
         updateTabUi()
     }
 
@@ -235,8 +296,7 @@ class LikesFragment : Fragment() {
         viewModel.likes.observe(viewLifecycleOwner) { films ->
             filmGridAdapter.submitList(films)
             updateTabUi()
-            ScrollStateHelper.restore(binding.rvLikes, savedScrollState)
-            savedScrollState = null
+            restoreScrollOnce(binding.rvLikes, TAB_FILMS)
             // Large-DPI screens: pull the next page while the viewport is not full.
             PagedList.autoLoadIfNotFilled(binding.rvLikes) { viewModel.loadMore(targetUserId) }
         }
@@ -252,6 +312,7 @@ class LikesFragment : Fragment() {
         viewModel.likedReviews.observe(viewLifecycleOwner) { reviews ->
             reviewsAdapter.submitList(reviews)
             updateTabUi()
+            restoreScrollOnce(binding.rvLikedReviews, TAB_REVIEWS)
             PagedList.autoLoadIfNotFilled(binding.rvLikedReviews) {
                 viewModel.loadMoreLikedReviews(targetUserId)
             }
@@ -265,6 +326,7 @@ class LikesFragment : Fragment() {
         viewModel.likedLists.observe(viewLifecycleOwner) { lists ->
             listsAdapter.submitList(lists)
             updateTabUi()
+            restoreScrollOnce(binding.rvLikedLists, TAB_LISTS)
             PagedList.autoLoadIfNotFilled(binding.rvLikedLists) {
                 viewModel.loadMoreLikedLists(targetUserId)
             }
@@ -385,11 +447,30 @@ class LikesFragment : Fragment() {
 
     override fun onStop() {
         super.onStop()
-        savedScrollState = ScrollStateHelper.save(binding.rvLikes)
+        storeScroll(binding.rvLikes, TAB_FILMS)
+        storeScroll(binding.rvLikedReviews, TAB_REVIEWS)
+        storeScroll(binding.rvLikedLists, TAB_LISTS)
+    }
+
+    /** Remembers this tab's first visible row so the restore lands in the same place. */
+    private fun storeScroll(recycler: androidx.recyclerview.widget.RecyclerView, tab: Int) {
+        // A tab that was never laid out has no children; keep its previous value.
+        if (recycler.childCount == 0) return
+        val state = ScrollStateHelper.save(recycler)
+        viewModel.storeScroll(tab, state.first, state.second)
+    }
+
+    /** Applies the saved offset once per view, so scrolling later is not overridden. */
+    private fun restoreScrollOnce(recycler: androidx.recyclerview.widget.RecyclerView, tab: Int) {
+        if (!restoredScrollTabs.add(tab)) return
+        val state = viewModel.savedScroll(tab) ?: return
+        recycler.post { ScrollStateHelper.restore(recycler, state) }
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
+        swipePager?.detach()
+        swipePager = null
         _binding = null
     }
 

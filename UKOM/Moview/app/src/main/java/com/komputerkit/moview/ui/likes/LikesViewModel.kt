@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.komputerkit.moview.data.model.FilmList
 import com.komputerkit.moview.data.model.Movie
@@ -22,7 +23,37 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-class LikesViewModel(application: Application) : AndroidViewModel(application) {
+class LikesViewModel(
+    application: Application,
+    private val savedState: SavedStateHandle
+) : AndroidViewModel(application) {
+
+    /**
+     * Selected tab (0 Films, 1 Reviews, 2 Lists): the one source of truth the tab
+     * indicator and the content both read. Kept in SavedStateHandle so it survives
+     * coming back from a detail screen, rotation and process death. Leaving the
+     * screen discards it (new ViewModel), which is why re-entering starts on Films.
+     */
+    var tabPosition: Int
+        get() = savedState.get<Int>(KEY_TAB) ?: 0
+        set(value) {
+            savedState[KEY_TAB] = value
+        }
+
+    /** First visible row + top offset of a tab's list (null when never scrolled). */
+    fun savedScroll(tab: Int): Pair<Int, Int>? {
+        val raw = savedState.get<IntArray>("likes_scroll_$tab") ?: return null
+        if (raw.size < 2) return null
+        return raw[0] to raw[1]
+    }
+
+    fun storeScroll(tab: Int, position: Int, offset: Int) {
+        savedState["likes_scroll_$tab"] = intArrayOf(position, offset)
+    }
+
+    private companion object {
+        const val KEY_TAB = "likes_tab_position"
+    }
     
     private val repository = MovieRepository()
     private val prefs = application.getSharedPreferences("MoviewPrefs", Context.MODE_PRIVATE)

@@ -38,6 +38,9 @@ class AddToListFragment : Fragment() {
     /** Guards against a double tap firing two add runs. */
     private var submitting = false
 
+    /** Swipe between the Public / Private tabs (shared component). */
+    private var swipePager: com.komputerkit.moview.ui.common.SwipeTabPager? = null
+
     private val movieId: Int get() = args.movieId
 
     override fun onCreateView(
@@ -58,6 +61,12 @@ class AddToListFragment : Fragment() {
 
         binding.tabLayout.addTab(binding.tabLayout.newTab().setText("Public"))
         binding.tabLayout.addTab(binding.tabLayout.newTab().setText("Private"))
+
+        // Coming back from the list editor / rotation: keep the tab that was active.
+        // Selected before the listener exists, so index 0 never overwrites it.
+        privateTab = savedInstanceState?.getBoolean(KEY_PRIVATE_TAB, privateTab) ?: privateTab
+        binding.tabLayout.getTabAt(if (privateTab) 1 else 0)?.select()
+
         binding.tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) {
                 privateTab = tab.position == 1
@@ -67,6 +76,25 @@ class AddToListFragment : Fragment() {
             override fun onTabUnselected(tab: TabLayout.Tab) = Unit
             override fun onTabReselected(tab: TabLayout.Tab) = Unit
         })
+
+        // Swipe the list (or tap the tabs) between Public and Private.
+        swipePager = com.komputerkit.moview.ui.common.SwipeTabPager(
+            context = requireContext(),
+            tabLayout = binding.tabLayout,
+            tabCount = { binding.tabLayout.tabCount },
+            currentIndex = { binding.tabLayout.selectedTabPosition },
+            pagesForTab = { listOf(binding.rvLists) },
+            selectTab = { position -> binding.tabLayout.getTabAt(position)?.select() },
+            isBlocked = { event ->
+                com.komputerkit.moview.ui.common.SwipeTabPager
+                    .isOverHorizontalScroller(binding.root, event)
+            },
+            // render() filters the already loaded lists synchronously in the tab listener.
+            isContentReady = { true }
+        ).apply {
+            attach(binding.rvLists)
+            attachTo(binding.root)
+        }
 
         binding.btnConfirm.setOnClickListener { confirm() }
         binding.btnBack.setOnClickListener { findNavController().navigateUp() }
@@ -88,6 +116,15 @@ class AddToListFragment : Fragment() {
         super.onResume()
         // Also refreshes after a list is created from the FAB.
         viewModel.loadMyListsForMovie(movieId)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_PRIVATE_TAB, privateTab)
+    }
+
+    private companion object {
+        const val KEY_PRIVATE_TAB = "add_to_list_private_tab"
     }
 
     private fun observe() {
@@ -142,6 +179,8 @@ class AddToListFragment : Fragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        swipePager?.detach()
+        swipePager = null
         _binding = null
     }
 }

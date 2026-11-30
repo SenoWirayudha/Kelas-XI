@@ -15,7 +15,21 @@ enum class WatchedUsersFilter(val apiValue: String) {
     FRIENDS("friends")
 }
 
-class MovieWatchedUsersViewModel(application: Application) : AndroidViewModel(application) {
+class MovieWatchedUsersViewModel(
+    application: Application,
+    private val savedState: androidx.lifecycle.SavedStateHandle
+) : AndroidViewModel(application) {
+
+    /**
+     * Selected tab (0 Everyone, 1 Liked, 2 Friends). -1 = not chosen yet, so the
+     * screen can fall back to the tab it was opened with. Kept in SavedStateHandle
+     * so it survives coming back from a detail screen, rotation and process death.
+     */
+    var tabPosition: Int
+        get() = savedState.get<Int>("watched_users_tab") ?: -1
+        set(value) {
+            savedState["watched_users_tab"] = value
+        }
 
     private val repository = MovieRepository()
     private val prefs = application.getSharedPreferences("MoviewPrefs", Context.MODE_PRIVATE)

@@ -159,7 +159,7 @@
                 android:layout_marginTop="8dp"
                 android:letterSpacing="0.1"
                 android:text="RATE"
-                android:textColor="@color/accent_gold"
+                android:textColor="@color/text_secondary"
                 android:textSize="12sp"
                 android:textStyle="bold" />
 

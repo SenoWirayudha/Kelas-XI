@@ -29,6 +29,7 @@ class ReviewsListFragment : Fragment() {
     private lateinit var reviewsAdapter: ReviewsAdapter
     private var listFooter: LoadingFooterAdapter? = null
     private var savedScrollState: Pair<Int, Int>? = null
+    private var swipePager: com.komputerkit.moview.ui.common.SwipeTabPager? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -47,11 +48,39 @@ class ReviewsListFragment : Fragment() {
         setupTabs()
         setupFilter()
         setupObservers()
+        setupSwipeBetweenTabs()
         
         // Load reviews for the movie
         viewModel.loadReviews(args.movieId)
     }
     
+    /**
+     * Swipe the review list (or tap the tabs) across Popular / Friends / You / Liked.
+     * Shared component (same gesture as Edit Profile); the tab switch still runs the
+     * screen's own listener, so filters and data logic are unchanged.
+     */
+    private fun setupSwipeBetweenTabs() {
+        swipePager = com.komputerkit.moview.ui.common.SwipeTabPager(
+            context = requireContext(),
+            tabLayout = binding.tabLayout,
+            tabCount = { binding.tabLayout.tabCount },
+            currentIndex = { binding.tabLayout.selectedTabPosition },
+            pagesForTab = { listOf(binding.rvReviews) },
+            selectTab = { position -> binding.tabLayout.getTabAt(position)?.select() },
+            isBlocked = { event ->
+                com.komputerkit.moview.ui.common.SwipeTabPager
+                    .isOverHorizontalScroller(binding.root, event)
+            },
+            // One list is shared by all tabs: the new tab's rows are not bound yet when
+            // the swipe commits, so the page stays hidden until they are.
+            isContentReady = { viewModel.isLoading.value != true }
+        ).apply {
+            attach(binding.rvReviews)
+            // Empty state / area around the list must swipe too.
+            attachTo(binding.root)
+        }
+    }
+
     private fun setupToolbar() {
         binding.tvTitle.text = "Reviews of ${args.movieTitle}"
         
@@ -197,6 +226,7 @@ class ReviewsListFragment : Fragment() {
         viewModel.isLoading.observe(viewLifecycleOwner) { loading ->
             binding.progressBar.visibility = if (loading) View.VISIBLE else View.GONE
             updateEmptyState()
+            if (!loading) swipePager?.notifyPageContentReady()
         }
         viewModel.isLoadingMore.observe(viewLifecycleOwner) { loading ->
             listFooter?.setVisible(loading)
@@ -204,6 +234,7 @@ class ReviewsListFragment : Fragment() {
         viewModel.reviews.observe(viewLifecycleOwner) { reviews ->
             reviewsAdapter.submitList(reviews)
             updateEmptyState()
+            swipePager?.notifyPageContentReady()
             ScrollStateHelper.restore(binding.rvReviews, savedScrollState)
             savedScrollState = null
         }
@@ -252,6 +283,8 @@ class ReviewsListFragment : Fragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        swipePager?.detach()
+        swipePager = null
         _binding = null
     }
 

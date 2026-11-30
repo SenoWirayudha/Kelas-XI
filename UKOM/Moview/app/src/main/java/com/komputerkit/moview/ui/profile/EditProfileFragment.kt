@@ -889,79 +889,41 @@ class EditProfileFragment : Fragment() {
     /** Informasi Akun dropdown state (reset when the screen is recreated). */
     private var accountInfoExpanded = false
 
+    /** Shared swipe-between-tabs component (Profil | Setting). */
+    private var swipePager: com.komputerkit.moview.ui.common.SwipeTabPager? = null
+
     /**
-     * Swipe between the Profil and Setting panes with the same pager feel as the ticket
-     * history screen: the content follows the finger and snaps on release. Vertical drags
-     * and the horizontal favourites strip keep their own gestures.
+     * Swipe between the Profil and Setting panes with the shared [SwipeTabPager]
+     * component: the content follows the finger and snaps on release, the incoming
+     * pane rides in from the far edge, and the line under the tabs moves with the
+     * finger. Vertical drags and the horizontal favourites strip keep their gestures.
      */
     private fun setupTabSwipe() {
-        val width = { binding.root.width.toFloat() }
-        val gesture = com.komputerkit.moview.util.PagerSwipeGesture(
+        swipePager = com.komputerkit.moview.ui.common.SwipeTabPager(
             context = requireContext(),
-            pageWidth = width,
-            translate = { offset ->
-                val w = width()
-                if (showSettingsTab) {
-                    // Dragging back to Profil: Profil comes in from the left.
-                    binding.scrollContent.translationX = -w + offset
-                    binding.layoutBottomBar.translationX = -w + offset
-                    binding.scrollSettings.translationX = offset
+            tabCount = { 2 },
+            currentIndex = { if (showSettingsTab) 1 else 0 },
+            pagesForTab = { index ->
+                if (index == 1) {
+                    listOf(binding.scrollSettings)
                 } else {
-                    binding.scrollContent.translationX = offset
-                    binding.layoutBottomBar.translationX = offset
-                    binding.scrollSettings.translationX = w + offset
+                    listOf(binding.scrollContent, binding.layoutBottomBar)
                 }
-                // Indicator follows the finger: 0 = Profil, 1 = Setting.
-                val progress = if (showSettingsTab) {
-                    1f - (offset / w)
-                } else {
-                    -offset / w
-                }
+            },
+            selectTab = { index -> switchTab(showSettings = index == 1) },
+            // The pill line under the tabs is this screen's own indicator.
+            indicatorProgress = { progress ->
                 setTabIndicatorProgress(progress)
             },
-            canGoLeft = { !showSettingsTab },
-            canGoRight = { showSettingsTab },
-            onSwipe = { direction -> switchTab(showSettings = direction > 0) },
-            onCancelChildren = {
-                // Only disallow parent interception — do NOT dispatch ACTION_CANCEL through
-                // the views because they have an OnTouchListener that re-enters the gesture,
-                // which causes the jitter / premature snap-back.
-                binding.scrollContent.parent?.requestDisallowInterceptTouchEvent(true)
-                binding.scrollSettings.parent?.requestDisallowInterceptTouchEvent(true)
-            },
             isBlocked = { ev -> isOverHorizontalList(ev) },
-            onDragStart = { direction ->
-                // Reveal the incoming pane so it slides in with the finger.
-                val w = width()
-                if (direction > 0) {
-                    binding.scrollSettings.visibility = View.VISIBLE
-                    binding.scrollSettings.translationX = w
-                } else {
-                    binding.scrollContent.visibility = View.VISIBLE
-                    binding.scrollContent.translationX = -w
-                    binding.layoutBottomBar.visibility = View.VISIBLE
-                    binding.layoutBottomBar.translationX = -w
-                }
-            },
-            onDragEnd = {
+            onSettled = {
                 binding.scrollContent.translationX = 0f
                 binding.scrollSettings.translationX = 0f
                 binding.layoutBottomBar.translationX = 0f
-                binding.scrollContent.visibility =
-                    if (showSettingsTab) View.GONE else View.VISIBLE
-                binding.scrollSettings.visibility =
-                    if (showSettingsTab) View.VISIBLE else View.GONE
-                binding.layoutBottomBar.visibility =
-                    if (showSettingsTab) View.GONE else View.VISIBLE
-                setTabIndicatorProgress(if (showSettingsTab) 1f else 0f)
             }
-        )
-
-        val listener = View.OnTouchListener { _, event ->
-            gesture.onTouch(event)
+        ).apply {
+            attachTo(binding.scrollContent, binding.scrollSettings)
         }
-        binding.scrollContent.setOnTouchListener(listener)
-        binding.scrollSettings.setOnTouchListener(listener)
     }
 
     /**
@@ -1497,6 +1459,8 @@ class EditProfileFragment : Fragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        swipePager?.detach()
+        swipePager = null
         changePwResendTimer?.cancel()
         changePwResendTimer = null
         _binding = null

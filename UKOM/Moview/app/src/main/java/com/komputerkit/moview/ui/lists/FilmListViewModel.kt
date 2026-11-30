@@ -37,7 +37,10 @@ import retrofit2.HttpException
  * Shared state for the four list screens. The discount-free API layer is dumb:
  * every rule (duplicates, ranking, visibility) is enforced server-side.
  */
-class FilmListViewModel(application: Application) : AndroidViewModel(application) {
+class FilmListViewModel(
+    application: Application,
+    private val savedState: androidx.lifecycle.SavedStateHandle
+) : AndroidViewModel(application) {
 
     private val api: MovieApiService = RetrofitClient.movieApiService
     private val repository = MovieRepository()
@@ -175,8 +178,8 @@ class FilmListViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    /** Active source tab for the Lists screen of a film. */
-    var listsScope: String = SCOPE_ALL
+    /** Active source tab for the Lists screen of a film (survives process death). */
+    var listsScope: String = savedState.get<String>(KEY_LISTS_SCOPE) ?: SCOPE_ALL
         private set
 
     /** Active sort for that screen (default: latest first). */
@@ -194,6 +197,7 @@ class FilmListViewModel(application: Application) : AndroidViewModel(application
         clearFirst: Boolean = true
     ) {
         listsScope = scope
+        savedState[KEY_LISTS_SCOPE] = scope
         listsSort = sort
         _isLoading.value = true
         if (clearFirst) _movieLists.value = emptyList()
@@ -719,6 +723,8 @@ class FilmListViewModel(application: Application) : AndroidViewModel(application
     }
 
     companion object {
+        private const val KEY_LISTS_SCOPE = "film_lists_tab_scope"
+
         /** Values match the `scope` query parameter of GET /movies/{id}/lists. */
         const val SCOPE_ALL = "all"
         const val SCOPE_FRIENDS = "friends"

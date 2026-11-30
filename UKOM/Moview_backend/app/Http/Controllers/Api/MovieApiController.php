@@ -34,10 +34,8 @@ class MovieApiController extends Controller
         foreach ($pages as $page => $movieId) {
             $movie = $movieId > 0 ? Movie::find($movieId) : null;
 
-            $year = null;
-            if ($movie && ($date = $movie->primary_release_date)) {
-                $year = \Carbon\Carbon::parse($date)->year;
-            }
+            // Same source of truth as the film cards/detail: the admin-entered year.
+            $year = $movie?->release_year;
 
             $data[$page] = [
                 'movie_id' => $movie?->id,

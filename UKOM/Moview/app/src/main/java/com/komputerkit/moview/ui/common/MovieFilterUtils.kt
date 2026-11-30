@@ -143,17 +143,25 @@ object MovieFilterUtils {
         }
     }
 
+    /**
+     * Sort key for "Release year": the year the admin entered (`Movie.releaseYear`) is the
+     * single source of truth. `primaryReleaseDate` is only a fallback — it is derived from
+     * the earliest premiere/theatrical/streaming row, which can point at a festival
+     * screening decades later (a 2003 film was sorted as 2026 that way).
+     */
     private fun releaseSortKey(movie: Movie, missing: Long): Long {
-        val dateEpoch = parseToEpoch(movie.primaryReleaseDate)
-        if (dateEpoch > 0L) return dateEpoch
-        val year = movie.releaseYear ?: return missing
-        return try {
-            java.time.LocalDate.of(year, 1, 1)
-                .atStartOfDay(java.time.ZoneId.systemDefault())
-                .toEpochSecond()
-        } catch (_: Exception) {
-            year.toLong()
+        val year = movie.releaseYear
+        if (year != null && year > 0) {
+            return try {
+                java.time.LocalDate.of(year, 1, 1)
+                    .atStartOfDay(java.time.ZoneId.systemDefault())
+                    .toEpochSecond()
+            } catch (_: Exception) {
+                year.toLong()
+            }
         }
+        val dateEpoch = parseToEpoch(movie.primaryReleaseDate)
+        return if (dateEpoch > 0L) dateEpoch else missing
     }
 
     private fun parseToEpoch(raw: String?): Long {

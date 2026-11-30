@@ -79,7 +79,13 @@ class FilmListController extends Controller
                     break;
 
                 case 'year':
-                    $query->whereRaw(Movie::primaryReleaseYearSql() . ' = ?', [(int) $value]);
+                    // `movies.release_year` is the year the admin entered — the same value
+                    // every card, list and detail screen displays. Filtering on the derived
+                    // primary release date (earliest premiere/theatrical/streaming row)
+                    // dropped films whose release rows sit in another year, e.g. a 2001 film
+                    // with a 2002 theatrical row, or a classic with a festival screening
+                    // decades later.
+                    $query->where('movies.release_year', (int) $value);
                     break;
 
                 default:
