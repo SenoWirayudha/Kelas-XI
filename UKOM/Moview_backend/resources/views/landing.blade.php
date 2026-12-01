@@ -9,6 +9,13 @@
     $heroStudio = $heroSchedule?->studio?->studio_name ?? 'Studio 1';
     $heroTime = $heroSchedule ? substr((string) $heroSchedule->show_time, 0, 5) : '19:30';
     $heroDate = $heroSchedule?->show_date?->locale('id')->isoFormat('D MMM') ?? now()->locale('id')->isoFormat('D MMM');
+    $heroSlideData = $heroSlides->map(fn ($slide) => [
+        'poster_url' => $slide['poster_url'],
+        'title' => $slide['title'],
+        'studio' => $slide['studio'],
+        'time' => $slide['time'],
+        'date' => $slide['date'],
+    ])->values();
     $reviewUser = $review?->user;
     $reviewMovie = $review?->movie;
     $reviewQuote = $review?->content
@@ -100,21 +107,21 @@
                         $ghostLeft = $heroPosters->get(1);
                         $ghostRight = $heroPosters->get(2);
                     @endphp
-                    <div class="poster-ghost poster-ghost-left">
+                    <div class="poster-ghost poster-ghost-left" data-hero-ghost="left">
                         @if($ghostLeft)
                             <img src="{{ $ghostLeft['poster_url'] }}" alt="Poster {{ $ghostLeft['title'] }}">
                         @endif
                     </div>
-                    <div class="poster-ghost poster-ghost-right">
+                    <div class="poster-ghost poster-ghost-right" data-hero-ghost="right">
                         @if($ghostRight)
                             <img src="{{ $ghostRight['poster_url'] }}" alt="Poster {{ $ghostRight['title'] }}">
                         @endif
                     </div>
 
-                    <div class="poster-shell">
+                    <div class="poster-shell" data-hero-rotation='@json($heroSlideData)'>
                         <div class="poster-frame">
                             @if($heroPoster)
-                                <img src="{{ $heroPoster }}" alt="Poster {{ $heroTitle }}">
+                                <img src="{{ $heroPoster }}" alt="Poster {{ $heroTitle }}" data-hero-poster>
                             @else
                                 <div class="poster-fallback">
                                     <i class="fas fa-film"></i>
@@ -126,8 +133,10 @@
                         <div class="poster-stub">
                             <span class="example-badge">Contoh tampilan</span>
                             <p class="ticket-brand">Tiket Moview</p>
-                            <h2>{{ $heroTitle }}</h2>
-                            <p class="ticket-meta">{{ $heroStudio }} <span>·</span> {{ $heroTime }} <span>·</span> {{ $heroDate }}</p>
+                            <div class="ticket-dynamic">
+                                <h2 data-hero-title>{{ $heroTitle }}</h2>
+                                <p class="ticket-meta" data-hero-meta>{{ $heroStudio }} <span>·</span> {{ $heroTime }} <span>·</span> {{ $heroDate }}</p>
+                            </div>
                             <div class="ticket-seat-line">
                                 <span>KURSI <strong>H15</strong></span>
                                 <span class="ticket-barcode" aria-hidden="true"></span>
@@ -234,71 +243,232 @@
                     <span class="example-badge">Contoh tampilan</span>
                     <p class="review-kicker">Ulasan teramai</p>
 
-                    <div class="review-user">
-                        <span class="avatar">{{ strtoupper(substr($reviewUser?->username ?? 'M', 0, 1)) }}</span>
-                        <div>
-                            <p>{{ $reviewUser?->username ?? 'Penonton Moview' }}</p>
-                            <span>{{ $reviewUser?->username ? '@' . $reviewUser->username : '@moview' }}</span>
-                        </div>
-                    </div>
+                    @forelse($landingReviews as $item)
+                        <div class="review-entry">
+                            <div class="review-user">
+                                <span class="avatar">
+                                    @if($item['avatar'])
+                                        <img src="{{ $item['avatar'] }}" alt="Avatar {{ $item['name'] }}">
+                                    @else
+                                        {{ strtoupper(mb_substr($item['name'], 0, 1)) }}
+                                    @endif
+                                </span>
+                                <div>
+                                    <p>{{ $item['name'] }}</p>
+                                    <span>{{ $item['handle'] }}</span>
+                                </div>
+                            </div>
 
-                    <div class="review-movie">
-                        <div class="review-poster"
-                             @if($reviewCard) data-movie-card='@json($reviewCard)' tabindex="0" role="button" aria-label="Lihat info {{ $reviewCard['title'] }}" @endif>
-                            @if($reviewMovie?->default_poster_path)
-                                <img src="{{ asset('storage/' . $reviewMovie->default_poster_path) }}" alt="Poster {{ $reviewMovie->title }}">
-                            @else
-                                <i class="fas fa-film"></i>
-                            @endif
-                        </div>
-                        <div class="review-movie-info">
-                            <p>{{ $reviewMovie?->title ?? 'Judul film' }}</p>
-                            <span>{{ $reviewMovie?->release_year ?? '2026' }}</span>
-                        </div>
-                        <p class="review-rating"><i class="fas fa-star"></i> {{ number_format((float) ($review?->rating ?? 4.5), 1, ',', '.') }}<small>/5,0</small></p>
-                    </div>
+                            <div class="review-movie">
+                                <div class="review-poster"
+                                     @if($item['movie_card']) data-movie-card='@json($item['movie_card'])' tabindex="0" role="button" aria-label="Lihat info {{ $item['movie_card']['title'] }}" @endif>
+                                    @if($item['movie']?->default_poster_path)
+                                        <img src="{{ asset('storage/' . $item['movie']->default_poster_path) }}" alt="Poster {{ $item['movie']->title }}">
+                                    @else
+                                        <i class="fas fa-film"></i>
+                                    @endif
+                                </div>
+                                <div class="review-movie-info">
+                                    <p>{{ $item['movie']?->title ?? 'Judul film' }}</p>
+                                    <span>{{ $item['movie']?->release_year ?? '2026' }}</span>
+                                </div>
+                                <p class="review-rating"><i class="fas fa-star"></i> {{ number_format((float) ($item['review']->rating ?? 4.5), 1, ',', '.') }}<small>/5,0</small></p>
+                            </div>
 
-                    <p class="review-quote">{{ $reviewQuote }}</p>
+                            <p class="review-quote">{{ $item['quote'] }}</p>
 
-                    <div class="review-footer">
-                        <span><i class="fas fa-heart"></i> {{ number_format($reviewStats['likes'], 0, ',', '.') }}</span>
-                        <span><i class="fas fa-comment"></i> {{ number_format($reviewStats['comments'], 0, ',', '.') }}</span>
-                        <span><i class="fas fa-bookmark"></i> {{ number_format($reviewStats['saved'], 0, ',', '.') }}</span>
-                    </div>
+                            <div class="review-footer">
+                                <span><i class="fas fa-heart"></i> {{ number_format($item['likes'], 0, ',', '.') }}</span>
+                                <span><i class="fas fa-comment"></i> {{ number_format($item['comments'], 0, ',', '.') }}</span>
+                            </div>
+                        </div>
+                    @empty
+                        <div class="review-entry">
+                            <div class="review-user">
+                                <span class="avatar">{{ strtoupper(substr($reviewUser?->username ?? 'M', 0, 1)) }}</span>
+                                <div>
+                                    <p>{{ $reviewUser?->username ?? 'Penonton Moview' }}</p>
+                                    <span>{{ $reviewUser?->username ? '@' . $reviewUser->username : '@moview' }}</span>
+                                </div>
+                            </div>
+
+                            <div class="review-movie">
+                                <div class="review-poster"
+                                     @if($reviewCard) data-movie-card='@json($reviewCard)' tabindex="0" role="button" aria-label="Lihat info {{ $reviewCard['title'] }}" @endif>
+                                    @if($reviewMovie?->default_poster_path)
+                                        <img src="{{ asset('storage/' . $reviewMovie->default_poster_path) }}" alt="Poster {{ $reviewMovie->title }}">
+                                    @else
+                                        <i class="fas fa-film"></i>
+                                    @endif
+                                </div>
+                                <div class="review-movie-info">
+                                    <p>{{ $reviewMovie?->title ?? 'Judul film' }}</p>
+                                    <span>{{ $reviewMovie?->release_year ?? '2026' }}</span>
+                                </div>
+                                <p class="review-rating"><i class="fas fa-star"></i> {{ number_format((float) ($review?->rating ?? 4.5), 1, ',', '.') }}<small>/5,0</small></p>
+                            </div>
+
+                            <p class="review-quote">{{ $reviewQuote }}</p>
+
+                            <div class="review-footer">
+                                <span><i class="fas fa-heart"></i> {{ number_format($reviewStats['likes'], 0, ',', '.') }}</span>
+                                <span><i class="fas fa-comment"></i> {{ number_format($reviewStats['comments'], 0, ',', '.') }}</span>
+                            </div>
+                        </div>
+                    @endforelse
                 </article>
 
                 <article class="profile-card reveal" data-reveal style="--delay:180ms">
                     <span class="example-badge">Contoh tampilan</span>
-                    <p class="section-kicker">Profil kurator</p>
-                    <h3 class="profile-name">{{ $curatorName }}</h3>
-                    <p class="profile-handle">{{ $curatorHandle }}</p>
-                    <p class="profile-bio">Mencatat film yang ditonton, menulis ulasan, dan menyimpan tontonan berikutnya.</p>
 
-                    <p class="profile-label">Top 4 film favorit</p>
-                    <div class="favorite-grid">
-                        @for($i = 0; $i < 4; $i++)
-                            @php
-                                $favorite = $favoritePosters->get($i);
-                                $favoriteCard = $favoriteCards->get($i);
-                            @endphp
-                            <div class="favorite-poster"
-                                 @if($favoriteCard) data-movie-card='@json($favoriteCard)' tabindex="0" role="button" aria-label="Lihat info {{ $favoriteCard['title'] }}" @endif>
-                                @if($favorite?->default_poster_path)
-                                    <img src="{{ asset('storage/' . $favorite->default_poster_path) }}" alt="Poster {{ $favorite->title }}">
-                                @else
-                                    <span>MV</span>
-                                @endif
+                    @if($officialProfile)
+                        <p class="section-kicker">List resmi</p>
+                        <h3 class="profile-name">{{ $officialProfile['name'] }}</h3>
+                        <p class="profile-handle">{{ $officialProfile['handle'] }}</p>
+
+                        <p class="profile-label">Film favorit</p>
+                        <div class="favorite-grid">
+                            @for($i = 0; $i < 4; $i++)
+                                @php
+                                    $favorite = $officialProfile['favorites']->get($i);
+                                    $favoriteCard = $officialProfile['favorite_cards']->get($i);
+                                @endphp
+                                <div class="favorite-poster"
+                                     @if($favoriteCard) data-movie-card='@json($favoriteCard)' tabindex="0" role="button" aria-label="Lihat info {{ $favoriteCard['title'] }}" @endif>
+                                    @if($favorite?->default_poster_path)
+                                        <img src="{{ asset('storage/' . $favorite->default_poster_path) }}" alt="Poster {{ $favorite->title }}">
+                                    @else
+                                        <span>MV</span>
+                                    @endif
+                                </div>
+                            @endfor
+                        </div>
+
+                        @if($officialProfile['lists']->isNotEmpty())
+                            <p class="profile-label">List pin</p>
+                            <div class="pinned-lists">
+                                @foreach($officialProfile['lists'] as $list)
+                                    <div class="pinned-list">
+                                        <div class="pinned-list-head">
+                                            <p>{{ $list['title'] }}</p>
+                                            <div class="pinned-list-actions">
+                                                <span>{{ number_format($list['count'], 0, ',', '.') }} film</span>
+                                                @if($list['items']->isNotEmpty())
+                                                    <button type="button" class="pinned-list-all" data-list-modal="list-modal-{{ $list['id'] }}">Lihat semua</button>
+                                                @endif
+                                            </div>
+                                        </div>
+                                        <div class="pinned-list-posters">
+                                            @forelse($list['posters'] as $poster)
+                                                <div class="pinned-list-cell">
+                                                    <div class="pinned-list-poster"
+                                                         @if($poster['card']) data-movie-card='@json($poster['card'])' tabindex="0" role="button" aria-label="Lihat info {{ $poster['card']['title'] }}" @endif>
+                                                        <img src="{{ $poster['url'] }}" alt="Poster {{ $poster['title'] }}">
+                                                    </div>
+                                                    @if($list['ranked'])
+                                                        <span class="pinned-list-rank">{{ $poster['position'] }}</span>
+                                                    @endif
+                                                </div>
+                                            @empty
+                                                <div class="pinned-list-empty">Belum ada film</div>
+                                            @endforelse
+                                        </div>
+                                    </div>
+                                @endforeach
                             </div>
-                        @endfor
-                    </div>
+                        @endif
 
-                    <div class="profile-stats">
-                        <div><strong data-count="{{ $curatorStats['watched'] }}">{{ number_format($curatorStats['watched'], 0, ',', '.') }}</strong><span>Ditonton</span></div>
-                        <div><strong data-count="{{ $curatorStats['reviews'] }}">{{ number_format($curatorStats['reviews'], 0, ',', '.') }}</strong><span>Ulasan</span></div>
-                        <div><strong data-count="{{ $curatorStats['watchlist'] }}">{{ number_format($curatorStats['watchlist'], 0, ',', '.') }}</strong><span>Daftar</span></div>
-                    </div>
+                        <div class="profile-stats profile-stats-duo">
+                            <div><strong data-count="{{ $officialProfile['favorite_count'] }}">{{ number_format($officialProfile['favorite_count'], 0, ',', '.') }}</strong><span>Favorit</span></div>
+                            <div><strong data-count="{{ $officialProfile['pinned_count'] }}">{{ number_format($officialProfile['pinned_count'], 0, ',', '.') }}</strong><span>List pin</span></div>
+                        </div>
+                    @else
+                        <p class="section-kicker">Profil kurator</p>
+                        <h3 class="profile-name">{{ $curatorName }}</h3>
+                        <p class="profile-handle">{{ $curatorHandle }}</p>
+                        <p class="profile-bio">Mencatat film yang ditonton, menulis ulasan, dan menyimpan tontonan berikutnya.</p>
+
+                        <p class="profile-label">Top 4 film favorit</p>
+                        <div class="favorite-grid">
+                            @for($i = 0; $i < 4; $i++)
+                                @php
+                                    $favorite = $favoritePosters->get($i);
+                                    $favoriteCard = $favoriteCards->get($i);
+                                @endphp
+                                <div class="favorite-poster"
+                                     @if($favoriteCard) data-movie-card='@json($favoriteCard)' tabindex="0" role="button" aria-label="Lihat info {{ $favoriteCard['title'] }}" @endif>
+                                    @if($favorite?->default_poster_path)
+                                        <img src="{{ asset('storage/' . $favorite->default_poster_path) }}" alt="Poster {{ $favorite->title }}">
+                                    @else
+                                        <span>MV</span>
+                                    @endif
+                                </div>
+                            @endfor
+                        </div>
+
+                        <div class="profile-stats">
+                            <div><strong data-count="{{ $curatorStats['watched'] }}">{{ number_format($curatorStats['watched'], 0, ',', '.') }}</strong><span>Ditonton</span></div>
+                            <div><strong data-count="{{ $curatorStats['reviews'] }}">{{ number_format($curatorStats['reviews'], 0, ',', '.') }}</strong><span>Ulasan</span></div>
+                            <div><strong data-count="{{ $curatorStats['watchlist'] }}">{{ number_format($curatorStats['watchlist'], 0, ',', '.') }}</strong><span>Daftar</span></div>
+                        </div>
+                    @endif
                 </article>
             </div>
+
+            @if($officialProfile && $officialProfile['lists']->isNotEmpty())
+                @foreach($officialProfile['lists'] as $list)
+                    @if($list['items']->isNotEmpty())
+                        <div class="list-modal" id="list-modal-{{ $list['id'] }}" hidden>
+                            <div class="list-modal-backdrop" data-list-modal-close></div>
+                            <div class="list-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="list-modal-title-{{ $list['id'] }}">
+                                @if($list['use_backdrop'] && $list['backdrop_url'])
+                                    <div class="list-modal-hero">
+                                        <img src="{{ $list['backdrop_url'] }}" alt="Backdrop {{ $list['title'] }}">
+                                        <span class="list-modal-scrim" aria-hidden="true"></span>
+                                    </div>
+                                @endif
+                                <div class="list-modal-head">
+                                    <div>
+                                        <p class="section-kicker">List resmi</p>
+                                        <h3 class="list-modal-title" id="list-modal-title-{{ $list['id'] }}">{{ $list['title'] }}</h3>
+                                        @if($list['description'])
+                                            <p class="list-modal-desc">{{ $list['description'] }}</p>
+                                        @endif
+                                        <p class="list-modal-count">{{ number_format($list['count'], 0, ',', '.') }} film</p>
+                                    </div>
+                                    <button type="button" class="list-modal-close" data-list-modal-close aria-label="Tutup">
+                                        <i class="fas fa-xmark"></i>
+                                    </button>
+                                </div>
+                                <div class="list-modal-body">
+                                    <ol class="list-modal-items">
+                                        @foreach($list['items'] as $item)
+                                            <li class="list-modal-item">
+                                                @if($list['ranked'])
+                                                    <span class="list-modal-rank">{{ $item['position'] }}</span>
+                                                @endif
+                                                <div class="list-modal-poster">
+                                                    @if($item['poster_url'])
+                                                        <img src="{{ $item['poster_url'] }}" alt="Poster {{ $item['title'] }}">
+                                                    @else
+                                                        <i class="fas fa-film"></i>
+                                                    @endif
+                                                </div>
+                                                <div class="list-modal-info">
+                                                    <p>{{ $item['title'] }}</p>
+                                                    @if($item['year'])
+                                                        <span>{{ $item['year'] }}</span>
+                                                    @endif
+                                                </div>
+                                            </li>
+                                        @endforeach
+                                    </ol>
+                                </div>
+                            </div>
+                        </div>
+                    @endif
+                @endforeach
+            @endif
         </section>
 
         <section id="aplikasi" class="landing-band">
@@ -538,6 +708,10 @@
     }
     .poster-frame:hover { transform: rotate(0deg) translateY(-6px); }
     .poster-frame img { width: 100%; height: 100%; object-fit: cover; }
+    .poster-frame img,
+    .ticket-dynamic { transition: opacity 240ms ease; }
+    .poster-shell.is-swapping .poster-frame img,
+    .poster-shell.is-swapping .ticket-dynamic { opacity: 0; }
     .poster-fallback {
         display: flex;
         height: 100%;
@@ -795,6 +969,8 @@
         text-transform: uppercase;
     }
     .review-kicker + .review-user { margin-top: 14px; }
+    .review-kicker + .review-entry { margin-top: 14px; }
+    .review-entry + .review-entry { margin-top: 20px; border-top: 1px solid var(--mv-border-subtle); padding-top: 20px; }
     .review-user { display: flex; align-items: center; gap: 11px; padding-right: 90px; }
     .avatar {
         display: flex;
@@ -809,6 +985,7 @@
         font-size: 16px;
         font-weight: 800;
     }
+    .avatar img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
     .review-user p { font-size: 13px; font-weight: 700; }
     .review-user div span { color: var(--mv-text-muted); font-size: 10px; }
     .review-movie { display: flex; align-items: center; gap: 10px; margin-top: 20px; border-block: 1px solid var(--mv-border-subtle); padding-block: 12px; }
@@ -851,6 +1028,176 @@
     .profile-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 20px; border-top: 1px solid var(--mv-border-subtle); padding-top: 14px; text-align: center; }
     .profile-stats strong { display: block; font-size: 19px; font-weight: 800; }
     .profile-stats span { color: var(--mv-text-muted); font-size: 8px; letter-spacing: 0.08em; text-transform: uppercase; }
+    .profile-stats-duo { grid-template-columns: repeat(2, 1fr); }
+    .pinned-lists { display: grid; gap: 10px; margin-top: 8px; }
+    .pinned-list {
+        border: 1px solid var(--mv-border-subtle);
+        border-radius: 10px;
+        background: rgba(15, 20, 25, 0.35);
+        padding: 10px;
+    }
+    .pinned-list-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+    .pinned-list-head p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 700; }
+    .pinned-list-head span { flex-shrink: 0; color: var(--mv-text-muted); font-size: 9px; }
+    .pinned-list-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .pinned-list-all {
+        border: 0;
+        background: none;
+        padding: 0;
+        color: var(--mv-primary);
+        font: inherit;
+        font-size: 9px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        cursor: pointer;
+    }
+    .pinned-list-all:hover,
+    .pinned-list-all:focus-visible { color: #8db7ff; text-decoration: underline; outline: none; }
+    .pinned-list-posters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin-top: 16px; }
+    .pinned-list-cell { position: relative; display: flex; aspect-ratio: 2 / 3; }
+    .pinned-list-rank {
+        position: absolute;
+        top: 0;
+        left: 50%;
+        display: flex;
+        width: 20px;
+        height: 20px;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid rgba(255, 255, 255, 0.85);
+        border-radius: 50%;
+        background: rgba(0, 0, 0, 0.7);
+        color: var(--mv-text);
+        font-size: 9px;
+        font-weight: 800;
+        transform: translate(-50%, -50%);
+        pointer-events: none;
+    }
+    .pinned-list-poster {
+        display: flex;
+        width: 100%;
+        height: 100%;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        border: 1px solid var(--mv-border-subtle);
+        border-radius: 4px;
+        background: #121821;
+        transition: transform 200ms ease, border-color 200ms ease;
+    }
+    .pinned-list-poster[data-movie-card] { cursor: pointer; }
+    .pinned-list-poster:hover,
+    .pinned-list-poster:focus-visible { transform: translateY(-4px); border-color: var(--mv-primary); outline: none; }
+    .pinned-list-poster img { width: 100%; height: 100%; object-fit: cover; }
+    .pinned-list-empty { grid-column: 1 / -1; color: var(--mv-text-muted); font-size: 9px; }
+
+    html.list-modal-open { overflow: hidden; }
+    .list-modal {
+        position: fixed;
+        z-index: 200;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+    }
+    .list-modal[hidden] { display: none; }
+    .list-modal-backdrop {
+        position: absolute;
+        inset: 0;
+        background: rgba(5, 8, 12, 0.72);
+        opacity: 0;
+        transition: opacity 200ms ease;
+    }
+    .list-modal.is-open .list-modal-backdrop { opacity: 1; }
+    .list-modal-dialog {
+        position: relative;
+        display: flex;
+        width: min(640px, 100%);
+        max-height: min(700px, calc(100vh - 40px));
+        flex-direction: column;
+        /* The whole dialog scrolls: backdrop, header and film rows move together. */
+        overflow-x: hidden;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+        border: 1px solid var(--mv-border);
+        border-radius: 18px;
+        background: var(--mv-card);
+        box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+        opacity: 0;
+        transform: translateY(16px) scale(0.985);
+        transition: opacity 200ms ease, transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1);
+    }
+    .list-modal.is-open .list-modal-dialog { opacity: 1; transform: translateY(0) scale(1); }
+    .list-modal-dialog::-webkit-scrollbar { display: none; }
+    .list-modal-hero { position: relative; height: 260px; flex-shrink: 0; background: linear-gradient(160deg, #263140, #111821); }
+    .list-modal-hero img { width: 100%; height: 100%; object-fit: cover; }
+    .list-modal-scrim {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(180deg, rgba(15, 20, 25, 0.05) 35%, var(--mv-card) 100%);
+    }
+    .list-modal-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 14px;
+        border-bottom: 1px solid var(--mv-border-subtle);
+        padding: 18px 20px 14px;
+    }
+    .list-modal-title { margin-top: 6px; overflow-wrap: anywhere; font-size: 20px; font-weight: 800; letter-spacing: -0.03em; text-transform: uppercase; }
+    .list-modal-desc {
+        display: -webkit-box;
+        overflow: hidden;
+        margin-top: 6px;
+        color: var(--mv-text-secondary);
+        font-size: 13px;
+        line-height: 1.6;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 3;
+    }
+    .list-modal-count { margin-top: 6px; color: var(--mv-text-muted); font-size: 10px; }
+    .list-modal-close {
+        display: flex;
+        width: 34px;
+        height: 34px;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid var(--mv-border);
+        border-radius: 8px;
+        background: transparent;
+        color: var(--mv-text-secondary);
+        cursor: pointer;
+        transition: border-color 180ms ease, color 180ms ease;
+    }
+    .list-modal-close:hover { border-color: var(--mv-primary); color: var(--mv-text); }
+    .list-modal-body { padding: 4px 20px 18px; }
+    .list-modal-items { display: grid; margin: 0; padding: 0; list-style: none; }
+    .list-modal-item { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--mv-border-subtle); padding-block: 10px; }
+    .list-modal-item:last-child { border-bottom: 0; }
+    .list-modal-rank { width: 24px; flex-shrink: 0; text-align: center; color: var(--mv-text-secondary); font-size: 14px; font-weight: 800; }
+    .list-modal-poster { display: flex; width: 48px; height: 68px; flex-shrink: 0; align-items: center; justify-content: center; overflow: hidden; border-radius: 6px; background: #121821; color: var(--mv-border); }
+    .list-modal-poster img { width: 100%; height: 100%; object-fit: cover; }
+    .list-modal-info { min-width: 0; flex: 1; }
+    .list-modal-info p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 700; }
+    .list-modal-info span { color: var(--mv-text-muted); font-size: 12px; }
+
+    @media (max-width: 640px) {
+        .list-modal { padding: 14px; }
+        .list-modal-dialog { max-height: calc(100vh - 28px); }
+        .list-modal-hero { height: 200px; }
+        .list-modal-head { padding: 16px 16px 12px; }
+        .list-modal-body { padding: 2px 16px 14px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .list-modal-backdrop,
+        .list-modal-dialog { transition: none !important; }
+        .list-modal-dialog { transform: none !important; }
+    }
 
     .download-card {
         display: flex;
@@ -957,10 +1304,12 @@
         .ticket-card.is-visible .scan-line { animation: none !important; }
         .poster-frame,
         .landing-btn,
-        .favorite-poster { transition: none !important; }
+        .favorite-poster,
+        .pinned-list-poster { transition: none !important; }
         .poster-frame:hover,
         .landing-btn:hover,
-        .favorite-poster:hover { transform: none !important; }
+        .favorite-poster:hover,
+        .pinned-list-poster:hover { transform: none !important; }
     }
 </style>
 
@@ -1030,6 +1379,160 @@
     }, { threshold: 0.5 });
 
     counters.forEach((el) => counterObserver.observe(el));
+})();
+</script>
+
+<script>
+(function () {
+    const shell = document.querySelector('[data-hero-rotation]');
+    if (!shell) return;
+
+    let slides = [];
+    try {
+        slides = JSON.parse(shell.getAttribute('data-hero-rotation') || '[]');
+    } catch (_) {
+        return;
+    }
+
+    if (!Array.isArray(slides) || slides.length < 2) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const stage = shell.closest('.poster-stage') || shell;
+    const poster = shell.querySelector('[data-hero-poster]');
+    const title = shell.querySelector('[data-hero-title]');
+    const meta = shell.querySelector('[data-hero-meta]');
+    const ghosts = Array.from(stage.querySelectorAll('[data-hero-ghost]'));
+
+    let index = 0;
+    let timer = null;
+
+    const paintGhost = (el, slide) => {
+        el.replaceChildren();
+        if (!slide || !slide.poster_url) return;
+
+        const image = document.createElement('img');
+        image.src = slide.poster_url;
+        image.alt = 'Poster ' + (slide.title || '');
+        el.appendChild(image);
+    };
+
+    const apply = (position) => {
+        const slide = slides[position];
+        if (!slide) return;
+
+        if (poster && slide.poster_url) {
+            poster.src = slide.poster_url;
+            poster.alt = 'Poster ' + (slide.title || '');
+        }
+        if (title) title.textContent = slide.title || '';
+        if (meta) {
+            meta.textContent = [slide.studio, slide.time, slide.date].filter(Boolean).join(' · ');
+        }
+
+        paintGhost(ghosts[0], slides[(position + 1) % slides.length]);
+        paintGhost(ghosts[1], slides[(position + 2) % slides.length]);
+    };
+
+    const advance = () => {
+        shell.classList.add('is-swapping');
+        window.setTimeout(() => {
+            index = (index + 1) % slides.length;
+            apply(index);
+            shell.classList.remove('is-swapping');
+        }, 240);
+    };
+
+    const start = () => {
+        if (timer) return;
+        timer = window.setInterval(advance, 5000);
+    };
+
+    const stop = () => {
+        window.clearInterval(timer);
+        timer = null;
+    };
+
+    // Hover (and keyboard focus) holds the current film.
+    stage.addEventListener('pointerenter', stop);
+    stage.addEventListener('pointerleave', start);
+    stage.addEventListener('focusin', stop);
+    stage.addEventListener('focusout', start);
+    document.addEventListener('visibilitychange', () => (document.hidden ? stop() : start()));
+
+    start();
+})();
+</script>
+
+<script>
+(function () {
+    const openers = Array.from(document.querySelectorAll('[data-list-modal]'));
+    if (!openers.length) return;
+
+    // Keep in sync with the .list-modal-dialog transition (200-220ms).
+    const ANIMATION_MS = 220;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    let active = null;
+    let lastFocus = null;
+    let closeTimer = null;
+
+    const close = () => {
+        if (!active) return;
+
+        const modal = active;
+        active = null;
+        modal.classList.remove('is-open');
+
+        window.clearTimeout(closeTimer);
+        closeTimer = window.setTimeout(() => {
+            modal.hidden = true;
+            document.documentElement.classList.remove('list-modal-open');
+        }, reduceMotion ? 0 : ANIMATION_MS);
+
+        if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
+    };
+
+    const open = (id, trigger) => {
+        const modal = document.getElementById(id);
+        if (!modal) return;
+
+        window.clearTimeout(closeTimer);
+
+        // Switching lists: drop the previous one instantly instead of animating.
+        if (active && active !== modal) {
+            active.classList.remove('is-open');
+            active.hidden = true;
+        }
+
+        lastFocus = trigger || document.activeElement;
+        document.documentElement.classList.add('list-modal-open');
+
+        // Start from the closed state, force a reflow, then transition in.
+        modal.hidden = false;
+        modal.classList.remove('is-open');
+        void modal.offsetWidth;
+        modal.classList.add('is-open');
+        active = modal;
+
+        const dialog = modal.querySelector('.list-modal-dialog');
+        if (dialog) dialog.scrollTop = 0;
+
+        const closeButton = modal.querySelector('[data-list-modal-close]');
+        if (closeButton) closeButton.focus();
+    };
+
+    openers.forEach((opener) => {
+        opener.addEventListener('click', () => open(opener.getAttribute('data-list-modal'), opener));
+    });
+
+    document.addEventListener('click', (event) => {
+        if (!active || !event.target || !event.target.closest) return;
+        if (event.target.closest('[data-list-modal-close]')) close();
+    });
+
+    document.addEventListener('keydown', (event) => {
+        if (active && event.key === 'Escape') close();
+    });
 })();
 </script>
 @endsection

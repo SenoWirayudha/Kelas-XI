@@ -3,11 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\Cinema;
+use App\Models\FilmList;
+use App\Models\FilmListItem;
 use App\Models\Movie;
 use App\Models\Review;
-use App\Models\Schedule;
 use App\Models\User;
 use App\Models\UserFavoriteFilm;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -74,58 +76,27 @@ class PublicPageController extends Controller
 
     private function landingData(): array
     {
-        $schedules = Schedule::with(['movie', 'studio.cinema'])
-            ->openForOnline()
-            ->whereNull('event_id')
-            ->orderBy('show_date')
-            ->orderBy('show_time')
-            ->limit(60)
-            ->get();
-
-        $nowShowing = $schedules
-            ->map(fn (Schedule $schedule) => $schedule->movie)
-            ->filter()
-            ->unique('id')
-            ->values();
+        // Hero candidates: now showing films only (upcoming/coming soon stay out).
+        $nowShowing = $this->nowShowingFilms();
 
         if ($nowShowing->isEmpty()) {
-            $nowShowing = Movie::query()
-                ->where('status', 'published')
-                ->whereNotNull('default_poster_path')
-                // Festival-only films (incl. line-up-only films) stay out of the hero fallback.
-                ->notFestivalOnly()
-                ->latest('id')
-                ->limit(12)
-                ->get();
+            // Nothing is showing: newest published films, whatever their release status.
+            $nowShowing = $this->heroFallbackFilms();
         }
 
-        $heroSchedules = $schedules
-            ->filter(fn (Schedule $schedule) => $schedule->movie !== null)
-            ->unique('movie_id')
-            ->values();
+        $heroSlides = $this->heroSlides($nowShowing);
+        $heroSlide = $heroSlides->first();
 
-        $heroSchedule = $heroSchedules->first();
-        $heroMovie = $heroSchedule?->movie ?? $nowShowing->first();
-        $heroPosters = $heroSchedules
-            ->filter(fn (Schedule $schedule) => $schedule->movie?->default_poster_path)
+        $heroMovie = $heroSlide['movie'] ?? null;
+        $heroSchedule = $heroSlide['schedule'] ?? null;
+        $heroPosters = $heroSlides
+            ->filter(fn (array $slide) => $slide['poster_url'] !== null)
             ->take(3)
-            ->map(fn (Schedule $schedule) => [
-                'title' => $schedule->movie->title,
-                'poster_url' => $this->posterUrl($schedule->movie->default_poster_path),
+            ->map(fn (array $slide) => [
+                'title' => $slide['title'],
+                'poster_url' => $slide['poster_url'],
             ])
             ->values();
-
-        // No playable schedule today: keep the poster stage filled from the catalogue.
-        if ($heroPosters->isEmpty()) {
-            $heroPosters = $nowShowing
-                ->filter(fn (Movie $movie) => (bool) $movie->default_poster_path)
-                ->take(3)
-                ->map(fn (Movie $movie) => [
-                    'title' => $movie->title,
-                    'poster_url' => $this->posterUrl($movie->default_poster_path),
-                ])
-                ->values();
-        }
 
         $review = $this->popularReviews(1, 20)->first()
             ?? $this->popularReviews(1)->first();
@@ -178,8 +149,11 @@ class PublicPageController extends Controller
             'nowShowing' => $nowShowing,
             'heroMovie' => $heroMovie,
             'heroSchedule' => $heroSchedule,
+            'heroSlides' => $heroSlides,
             'heroPosters' => $heroPosters,
             'popularMovies' => $this->movieCards($popularMovies),
+            'landingReviews' => $this->landingReviews(2),
+            'officialProfile' => $this->officialLandingProfile(),
             'favoriteCards' => $this->movieCards($favoritePosters),
             'reviewCard' => $review?->movie
                 ? $this->movieCards(collect([$review->movie]))->first()
@@ -194,6 +168,313 @@ class PublicPageController extends Controller
                 'cinemas' => Cinema::query()->count(),
             ],
         ];
+    }
+
+    /** New-arrival window for the hero: status changed within this many days. */
+    private const HERO_NEW_DAYS = 7;
+
+    /** Maximum number of films rotating through the hero poster. */
+    private const HERO_SLIDE_LIMIT = 5;
+
+    /**
+     * Now-showing films for the hero: theatrical rows that are not coming soon
+     * and that still have an online-bookable (non-event) schedule, so the stub
+     * can always show studio, time and date.
+     *
+     * Order: films whose now-showing status changed in the last 7 days first
+     * (newest change first) even when they have sold no tickets; then the rest
+     * by paid ticket purchases (cancelled/pending orders do not count), ties
+     * broken by the latest update. Same sales subquery as the API now-showing
+     * list, which already ranks by paid orders.
+     */
+    private function nowShowingFilms(): Collection
+    {
+        return Movie::query()
+            ->with(['schedules' => fn ($query) => $query
+                ->openForOnline()
+                ->whereNull('event_id')
+                ->with('studio.cinema')
+                ->orderBy('show_date')
+                ->orderBy('show_time')])
+            ->where('status', 'published')
+            // Festival-only films never leak into the regular catalogue.
+            ->notFestivalOnly()
+            ->whereHas('movieServices', fn ($query) => $query
+                ->where('is_coming_soon', 0)
+                ->whereHas('service', fn ($service) => $service->where('type', 'theatrical')))
+            ->whereHas('schedules', fn ($query) => $query->openForOnline()->whereNull('event_id'))
+            ->addSelect(['tickets_sold_count' => DB::table('orders')
+                ->selectRaw('COUNT(*)')
+                ->join('schedules', 'schedules.id', '=', 'orders.schedule_id')
+                ->whereColumn('schedules.movie_id', 'movies.id')
+                ->where('orders.status', 'paid')
+            ])
+            ->get()
+            ->each(function (Movie $movie) {
+                $changedAt = $movie->nowShowingChangedAt();
+                $isNew = $changedAt !== null
+                    && $changedAt->greaterThanOrEqualTo(now()->subDays(self::HERO_NEW_DAYS));
+
+                $movie->setAttribute('hero_is_new', $isNew);
+                // Non-new films rank by sales, so their change stamp is neutralised.
+                $movie->setAttribute('hero_changed_at', $isNew ? $changedAt->getTimestamp() : 0);
+            })
+            ->sort(fn (Movie $a, Movie $b) => [
+                    (int) $b->hero_is_new,
+                    (int) $b->hero_changed_at,
+                    (int) $b->tickets_sold_count,
+                    (int) optional($b->updated_at)->getTimestamp(),
+                ] <=> [
+                    (int) $a->hero_is_new,
+                    (int) $a->hero_changed_at,
+                    (int) $a->tickets_sold_count,
+                    (int) optional($a->updated_at)->getTimestamp(),
+                ])
+            ->values();
+    }
+
+    /**
+     * No now-showing film at all: newest published films, whatever their
+     * release status (now showing or upcoming), so the hero is never empty.
+     */
+    private function heroFallbackFilms(): Collection
+    {
+        return Movie::query()
+            ->with(['schedules' => fn ($query) => $query
+                ->openForOnline()
+                ->whereNull('event_id')
+                ->with('studio.cinema')
+                ->orderBy('show_date')
+                ->orderBy('show_time')])
+            ->where('status', 'published')
+            ->notFestivalOnly()
+            ->latest('id')
+            ->limit(12)
+            ->get();
+    }
+
+    /**
+     * Poster-stage payload: at most five films with the next open show that
+     * feeds the title / studio / time / date under the poster.
+     */
+    private function heroSlides(Collection $movies): Collection
+    {
+        return $movies->take(self::HERO_SLIDE_LIMIT)
+            ->map(function (Movie $movie) {
+                $schedule = $movie->schedules->first();
+
+                return [
+                    'movie' => $movie,
+                    'schedule' => $schedule,
+                    'title' => $movie->title,
+                    'poster_url' => $this->posterUrl($movie->default_poster_path),
+                    'studio' => $schedule?->studio?->studio_name ?? 'Studio 1',
+                    'time' => $schedule ? substr((string) $schedule->show_time, 0, 5) : '19:30',
+                    'date' => $schedule?->show_date?->locale('id')->isoFormat('D MMM')
+                        ?? now()->locale('id')->isoFormat('D MMM'),
+                ];
+            })
+            ->values();
+    }
+
+    /**
+     * Two most-liked published reviews from two different users.
+     * Popular = most likes from other users (review_likes); ties fall back to
+     * the newest review. Every account is eligible, not only official ones.
+     */
+    private function landingReviews(int $limit = 2): Collection
+    {
+        $reviews = Review::with(['user.userProfile', 'movie'])
+            ->where('status', 'published')
+            ->whereNotNull('content')
+            ->withCount([
+                'likes',
+                'comments as published_comments_count' => fn ($query) => $query
+                    ->where('status', 'published'),
+            ])
+            ->orderByDesc('likes_count')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get()
+            ->filter(fn (Review $review) => trim(strip_tags((string) $review->content)) !== '')
+            // One review per user, so the card always shows two different people.
+            ->unique(fn (Review $review) => (int) $review->user_id)
+            ->take($limit)
+            ->values();
+
+        if ($reviews->isEmpty()) {
+            return collect();
+        }
+
+        $savedCounts = DB::table('watchlists')
+            ->whereIn('film_id', $reviews->pluck('film_id')->filter()->unique()->all())
+            ->groupBy('film_id')
+            ->select('film_id', DB::raw('COUNT(*) as total'))
+            ->pluck('total', 'film_id');
+
+        $cards = $this->movieCards($reviews->map(fn (Review $review) => $review->movie)->filter()->values())
+            ->keyBy('id');
+
+        return $reviews->map(function (Review $review) use ($savedCounts, $cards) {
+            $quote = trim(strip_tags((string) $review->content));
+            $quote = mb_strlen($quote) < 20
+                ? 'Film ini punya ritme yang tenang, tapi setiap adegannya terasa sengaja ditempatkan. Layak dibicarakan setelah lampu bioskop menyala.'
+                : Str::limit($quote, 200);
+
+            $displayName = trim((string) ($review->user?->userProfile?->display_name ?? ''));
+
+            return [
+                'review' => $review,
+                'name' => $displayName !== ''
+                    ? $displayName
+                    : ($review->user?->username ?? 'Penonton Moview'),
+                'handle' => $review->user?->username ? '@' . $review->user->username : '@moview',
+                'avatar' => $review->user?->profilePhotoUrl(),
+                'movie' => $review->movie,
+                'movie_card' => $review->movie ? $cards->get($review->movie->id) : null,
+                'quote' => $quote,
+                'likes' => (int) $review->likes_count,
+                'comments' => (int) $review->published_comments_count,
+                'saved' => (int) ($savedCounts[$review->film_id] ?? 0),
+            ];
+        })->values();
+    }
+
+    /**
+     * Official account card: favourites + pinned public lists only.
+     * Among official accounts that actually have either, one is picked at
+     * random per page load. Null keeps the previous curator card as fallback.
+     */
+    private function officialLandingProfile(): ?array
+    {
+        $officials = User::query()
+            ->with('userProfile')
+            ->where('is_official', true)
+            ->where('role', User::ROLE_USER)
+            ->where('status', 'active')
+            ->get(['id', 'username']);
+
+        if ($officials->isEmpty()) {
+            return null;
+        }
+
+        $officialIds = $officials->pluck('id')->all();
+
+        $favoriteCounts = DB::table('user_favorite_films')
+            ->whereIn('user_id', $officialIds)
+            ->groupBy('user_id')
+            ->select('user_id', DB::raw('COUNT(*) as total'))
+            ->pluck('total', 'user_id');
+
+        $pinnedCounts = DB::table('film_lists')
+            ->whereIn('user_id', $officialIds)
+            ->where('is_pinned', true)
+            ->where('visibility', FilmList::VISIBILITY_PUBLIC)
+            ->groupBy('user_id')
+            ->select('user_id', DB::raw('COUNT(*) as total'))
+            ->pluck('total', 'user_id');
+
+        $candidates = $officials->filter(fn (User $user) => (int) ($favoriteCounts[$user->id] ?? 0) > 0
+            || (int) ($pinnedCounts[$user->id] ?? 0) > 0);
+
+        if ($candidates->isEmpty()) {
+            return null;
+        }
+
+        /** @var User $official */
+        $official = $candidates->random();
+
+        $favorites = UserFavoriteFilm::with('movie')
+            ->where('user_id', $official->id)
+            ->orderBy('position')
+            ->limit(4)
+            ->get()
+            ->map(fn (UserFavoriteFilm $favorite) => $favorite->movie)
+            ->filter()
+            ->values();
+
+        $listRows = FilmList::with([
+                'items' => fn ($query) => $query->orderBy('position'),
+                'items.movie',
+            ])
+            ->where('user_id', $official->id)
+            ->where('is_pinned', true)
+            ->where('visibility', FilmList::VISIBILITY_PUBLIC)
+            // Same order as the app's pinned-list payload.
+            ->orderBy('pinned_at')
+            ->orderBy('id')
+            ->limit(2)
+            ->get();
+
+        // Hover cards for the small posters: one lookup for every film, not per list.
+        $listCards = $this->movieCards(
+            $listRows->flatMap(fn (FilmList $list) => $list->items->pluck('movie'))->filter()->values()
+        )->keyBy('id');
+
+        $lists = $listRows
+            ->map(fn (FilmList $list) => [
+                'id' => $list->id,
+                'title' => $list->title,
+                'description' => $list->description,
+                'count' => $list->items->count(),
+                // Ranked lists print a number, plain lists do not (same as the app).
+                'ranked' => $list->isRanked(),
+                // App list-detail hero: only when the owner turned the backdrop on.
+                'use_backdrop' => (bool) $list->use_backdrop,
+                'backdrop_url' => $this->listBackdropUrl($list),
+                'posters' => $list->items
+                    ->take(4)
+                    ->map(fn (FilmListItem $item) => [
+                        'position' => (int) $item->position,
+                        'url' => $this->posterUrl($item->movie?->default_poster_path),
+                        'title' => $item->movie?->title ?? 'Film',
+                        'card' => $item->movie ? $listCards->get($item->movie->id) : null,
+                    ])
+                    ->filter(fn (array $poster) => $poster['url'] !== null)
+                    ->values(),
+                // Full list for the "Lihat semua" modal (app list-detail rows).
+                'items' => $list->items
+                    ->map(fn (FilmListItem $item) => [
+                        'position' => (int) $item->position,
+                        'title' => $item->movie?->title ?? 'Film',
+                        'year' => $item->movie?->release_year,
+                        'poster_url' => $this->posterUrl($item->movie?->default_poster_path),
+                    ])
+                    ->values(),
+            ])
+            ->values();
+
+        $displayName = trim((string) ($official->userProfile?->display_name ?? ''));
+
+        return [
+            'user' => $official,
+            'name' => $displayName !== '' ? $displayName : (string) $official->username,
+            'handle' => '@' . $official->username,
+            'favorites' => $favorites,
+            'favorite_cards' => $this->movieCards($favorites),
+            'lists' => $lists,
+            'favorite_count' => (int) ($favoriteCounts[$official->id] ?? 0),
+            'pinned_count' => (int) ($pinnedCounts[$official->id] ?? 0),
+        ];
+    }
+
+    /**
+     * Backdrop hero for a pinned list: the list's own custom backdrop first,
+     * then film #1's default backdrop. Same order as the app's list covers.
+     */
+    private function listBackdropUrl(FilmList $list): ?string
+    {
+        if ($list->backdrop_media_id) {
+            $path = DB::table('movie_media')
+                ->where('id', $list->backdrop_media_id)
+                ->value('media_path');
+
+            if ($path) {
+                return $this->posterUrl($path);
+            }
+        }
+
+        return $this->posterUrl($list->items->first()?->movie?->default_backdrop_path);
     }
 
     /**

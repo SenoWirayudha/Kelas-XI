@@ -1013,6 +1013,10 @@ class FilmController extends Controller
         //   no override      => is_coming_soon = NULL, available_from = NULL (inherit
         //                       both from the type default in movie_services)
         // ------------------------------------------------------------------
+        // Landing hero "film baru": rows are recreated here, so the movies table
+        // keeps one stamp, written only when the now-showing status really flips.
+        $wasNowShowing = $movie->isNowShowingTheatrical();
+
         $movie->movieServices()->delete();
         $movie->movieServiceCountries()->delete();
 
@@ -1075,6 +1079,10 @@ class FilmController extends Controller
                     }
                 }
             }
+        }
+
+        if ($wasNowShowing !== $movie->isNowShowingTheatrical()) {
+            $movie->update(['now_showing_changed_at' => now()]);
         }
 
         return redirect(ReturnUrl::add(route('admin.films.show', $id), ReturnUrl::fromRequest($request)))

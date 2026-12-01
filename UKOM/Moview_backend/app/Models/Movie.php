@@ -75,11 +75,13 @@ class Movie extends Model
         'default_poster_path',
         'default_backdrop_path',
         'status',
+        'now_showing_changed_at',
     ];
 
     protected $casts = [
         'release_year' => 'integer',
         'duration' => 'integer',
+        'now_showing_changed_at' => 'datetime',
     ];
 
     /**
@@ -331,6 +333,28 @@ class Movie extends Model
             $q->whereIn('type', [MovieRelease::TYPE_THEATRICAL, MovieRelease::TYPE_STREAMING])
               ->where('release_date', '>', now()->toDateString());
         });
+    }
+
+    /**
+     * Theatrical "now showing": at least one theatrical service row that is not
+     * marked coming soon. The same rule the API now-showing list uses, so the
+     * landing hero never promotes an upcoming (coming soon) film.
+     */
+    public function isNowShowingTheatrical(): bool
+    {
+        return $this->movieServices()
+            ->where('is_coming_soon', 0)
+            ->whereHas('service', fn (Builder $query) => $query->where('type', 'theatrical'))
+            ->exists();
+    }
+
+    /**
+     * When the now-showing status last changed. Films saved before the dedicated
+     * column existed fall back to the movie's own updated_at.
+     */
+    public function nowShowingChangedAt(): ?\Carbon\Carbon
+    {
+        return $this->now_showing_changed_at ?? $this->updated_at;
     }
 
     /**
