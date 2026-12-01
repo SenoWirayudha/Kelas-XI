@@ -885,6 +885,14 @@
                             </LinearLayout>
                         </com.google.android.material.card.MaterialCardView>
 
+                        <!-- Password rules: live checklist, same component as Sign Up -->
+                        <include
+                            android:id="@+id/layout_password_rules"
+                            layout="@layout/view_password_checklist"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/auth_gap_small" />
+
                         <!-- Kode OTP -->
                         <com.google.android.material.card.MaterialCardView
                             android:layout_width="match_parent"

@@ -88,6 +88,15 @@
                     </div>
                 </div>
 
+                <!-- CAPTCHA (Cloudflare Turnstile, managed mode) -->
+                @if(config('services.turnstile.site_key'))
+                <div class="mb-5 flex justify-center">
+                    <div class="cf-turnstile"
+                         data-sitekey="{{ config('services.turnstile.site_key') }}"
+                         data-theme="light"></div>
+                </div>
+                @endif
+
                 <!-- Remember Me -->
                 <div class="mb-6 flex items-center">
                     <label class="flex items-center cursor-pointer group">
@@ -177,4 +186,23 @@
     animation-delay: 4s;
 }
 </style>
+
+@if(config('services.turnstile.site_key'))
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+@if($errors->any())
+<script>
+// A rejected submit consumed the token: reset the widget so the user can retry.
+window.addEventListener('load', function () {
+    var attempts = 0;
+    var timer = window.setInterval(function () {
+        if (window.turnstile) {
+            window.turnstile.reset();
+            window.clearInterval(timer);
+        }
+        if (++attempts > 40) window.clearInterval(timer);
+    }, 250);
+});
+</script>
+@endif
+@endif
 @endsection

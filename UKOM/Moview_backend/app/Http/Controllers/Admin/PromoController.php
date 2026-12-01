@@ -95,11 +95,11 @@ class PromoController extends Controller
             ],
             'description' => 'nullable|string|max:255',
             'type' => 'required|in:percent,fixed',
-            'value' => 'required|integer|min:1',
-            'max_discount' => 'nullable|integer|min:1',
-            'min_purchase' => 'nullable|integer|min:0',
-            'quota_total' => 'nullable|integer|min:1',
-            'per_user_limit' => 'required|integer|min:1',
+            'value' => 'required|integer|min:1|max:100000000',
+            'max_discount' => 'nullable|integer|min:1|max:100000000',
+            'min_purchase' => 'nullable|integer|min:0|max:100000000',
+            'quota_total' => 'nullable|integer|min:1|max:1000000',
+            'per_user_limit' => 'required|integer|min:1|max:100',
             'valid_from' => 'nullable|date',
             'valid_until' => 'nullable|date|after_or_equal:valid_from',
             'networks' => 'nullable|array',
@@ -115,7 +115,14 @@ class PromoController extends Controller
             $rules['cinema_id'] = 'required_if:scope,cinema|nullable|integer|exists:cinemas,id';
         }
 
-        $validated = $request->validate($rules);
+        $validated = $request->validate($rules, [
+            'value.min' => 'Nilai diskon harus lebih dari 0 dan tidak boleh minus.',
+            'max_discount.min' => 'Maksimal diskon harus lebih dari 0.',
+            'min_purchase.min' => 'Minimal belanja tidak boleh minus.',
+            'quota_total.min' => 'Kuota promo harus lebih dari 0.',
+            'per_user_limit.min' => 'Batas pemakaian per user harus lebih dari 0.',
+            'valid_until.after_or_equal' => 'Tanggal selesai tidak boleh lebih awal dari tanggal mulai.',
+        ]);
 
         if ($validated['type'] === Promo::TYPE_PERCENT && (int) $validated['value'] > 100) {
             throw \Illuminate\Validation\ValidationException::withMessages([

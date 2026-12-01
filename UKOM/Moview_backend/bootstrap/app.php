@@ -12,6 +12,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Local only: 127.0.0.1 -> localhost (same port, path and query).
+        $middleware->prepend(\App\Http\Middleware\RedirectLocalhost::class);
+
         $middleware->alias([
             'admin.auth' => \App\Http\Middleware\AdminAuth::class,
             'role' => \App\Http\Middleware\EnsureRole::class,

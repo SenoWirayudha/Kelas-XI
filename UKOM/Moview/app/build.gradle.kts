@@ -44,10 +44,17 @@ android {
             (localProps.getProperty("FB_APP_ID")
                 ?: project.findProperty("FB_APP_ID") as String?)?.trim() ?: ""
 
+        // Public Cloudflare Turnstile site key. Safe to embed in the app
+        // (the secret key stays on the backend). Empty = widget hidden.
+        val turnstileSiteKey =
+            (localProps.getProperty("TURNSTILE_SITE_KEY")
+                ?: project.findProperty("TURNSTILE_SITE_KEY") as String?)?.trim() ?: ""
+
         buildConfigField("String", "MIDTRANS_CLIENT_KEY", "\"$midtransClientKey\"")
         buildConfigField("String", "MIDTRANS_MERCHANT_BASE_URL", "\"$midtransMerchantBaseUrl\"")
         buildConfigField("String", "NGROK_URL", "\"$ngrokUrl\"")
         buildConfigField("String", "FB_APP_ID", "\"$fbAppId\"")
+        buildConfigField("String", "TURNSTILE_SITE_KEY", "\"$turnstileSiteKey\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -9,6 +9,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import com.komputerkit.moview.util.showSnackbar
+import com.komputerkit.moview.util.showSnackbarWithAction
 import com.komputerkit.moview.util.SnackbarType
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
@@ -24,8 +25,10 @@ import com.google.android.gms.common.api.ApiException
 import com.komputerkit.moview.R
 import com.komputerkit.moview.databinding.FragmentLoginBinding
 import com.komputerkit.moview.data.repository.AuthRepository
+import com.komputerkit.moview.util.AuthSession
 import com.komputerkit.moview.util.ErrorMessage
 import com.komputerkit.moview.util.ServerConfig
+import com.komputerkit.moview.util.TurnstileWebView
 import com.komputerkit.moview.util.hideImeAndThen
 import com.komputerkit.moview.util.loadBackdrop
 import com.komputerkit.moview.util.WindowInsetsHelper
@@ -38,6 +41,10 @@ class LoginFragment : Fragment() {
 
     private var isPasswordVisible = false
     private val authRepository = AuthRepository()
+
+    private var turnstile: TurnstileWebView? = null
+    private var turnstileToken = ""
+    private var isLoading = false
 
     private lateinit var googleSignInClient: GoogleSignInClient
 
@@ -104,6 +111,25 @@ class LoginFragment : Fragment() {
 
         setupGoogleSignIn()
         setupClickListeners()
+
+        // CAPTCHA widget (hidden when the backend has no site key configured).
+        turnstile = TurnstileWebView(
+            binding.webTurnstile,
+            onTokenChanged = { token ->
+                turnstileToken = token
+                updateSubmitEnabled()
+            },
+            onReadyChanged = { updateSubmitEnabled() },
+            onError = { code ->
+                // Show the real error code so the cause is visible (e.g. 110200).
+                showSnackbarWithAction(
+                    "Verifikasi gagal (kode: $code)",
+                    "Coba lagi",
+                    SnackbarType.ERROR
+                ) { turnstile?.reset() }
+            }
+        )
+        updateSubmitEnabled()
     }
 
     // Edge-to-edge: let the bright hero bleed behind the status bar (transparent).
@@ -259,12 +285,24 @@ class LoginFragment : Fragment() {
             return
         }
 
+        if (turnstile?.hasSiteKey == true && turnstileToken.isBlank()) {
+            showSnackbar("Selesaikan verifikasi keamanan dulu", SnackbarType.ERROR)
+            return
+        }
+
         // Show loading state
         showLoading(true)
 
         // Perform API login
         lifecycleScope.launch {
-            val result = authRepository.login(identifier, password)
+            val result = authRepository.login(
+                identifier,
+                password,
+                turnstileToken.takeIf { it.isNotBlank() }
+            )
+
+            // A Turnstile token is single-use: always drop it after a submit.
+            turnstile?.reset()
 
             result.onSuccess { loginData ->
                 // Save login state
@@ -296,6 +334,8 @@ class LoginFragment : Fragment() {
         provider: String = "email"
     ) {
         val sharedPrefs = requireContext().getSharedPreferences("MoviewPrefs", Context.MODE_PRIVATE)
+        // Keep the in-memory token in sync so the API client can attach it.
+        AuthSession.set(token)
         sharedPrefs.edit().apply {
             putBoolean("isLoggedIn", true)
             putString("userEmail", email)
@@ -310,6 +350,7 @@ class LoginFragment : Fragment() {
     }
     
     private fun showLoading(isLoading: Boolean) {
+        this.isLoading = isLoading
         if (isLoading) {
             binding.btnLogin.text = ""
             binding.progressBar.visibility = View.VISIBLE
@@ -319,11 +360,19 @@ class LoginFragment : Fragment() {
             binding.btnLogin.text = "Log In"
             binding.progressBar.visibility = View.GONE
             binding.tvLoginStatus.visibility = View.GONE
-            binding.btnLogin.isEnabled = true
+            updateSubmitEnabled()
         }
     }
 
+    /** Submit stays disabled until the CAPTCHA (when enabled) has a token. */
+    private fun updateSubmitEnabled() {
+        val captchaReady = turnstile?.hasSiteKey != true || turnstileToken.isNotBlank()
+        binding.btnLogin.isEnabled = !isLoading && captchaReady
+    }
+
     override fun onDestroyView() {
+        turnstile?.destroy()
+        turnstile = null
         super.onDestroyView()
         _binding = null
     }

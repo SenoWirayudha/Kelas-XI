@@ -46,6 +46,18 @@ object ServerConfig {
     /** http://HOST:8000/storage/  atau  https://xxx.ngrok-free.app/storage/ */
     val STORAGE_URL: String = if (isNgrok) "$ngrokUrl/storage/" else "http://$HOST:8000/storage/"
 
+    /** Host page for the Turnstile widget, served by the same backend host. */
+    val TURNSTILE_EMBED_URL: String =
+        BASE_URL.substringBeforeLast("/api/v1/").trimEnd('/') + "/turnstile-embed"
+
+    /**
+     * Server origin ending with "/" (e.g. https://xxx.ngrok-free.dev/).
+     * Used as the base URL when the Turnstile HTML is loaded from inside the
+     * app, so the widget runs on the hostname registered in Cloudflare.
+     */
+    val BASE_ORIGIN: String =
+        BASE_URL.substringBeforeLast("/api/v1/").trimEnd('/') + "/"
+
     /**
      * Rewrites any "127.0.0.1" / "10.0.2.2" / "localhost" in a URL to current host.
      * Kalau pakai ngrok, sekalian ganti http://127.0.0.1:8000 -> https://xxx.ngrok-free.app

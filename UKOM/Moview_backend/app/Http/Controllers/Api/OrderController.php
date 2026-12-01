@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Schedule;
 use App\Services\PendingOrderCleanupService;
 use App\Services\TicketOrderService;
+use App\Support\ApiAuth;
 use Illuminate\Http\Request;
 
 class OrderController extends Controller
@@ -32,10 +33,22 @@ class OrderController extends Controller
 
         $validated = $request->validate([
             'schedule_id' => 'required|integer|exists:schedules,id',
-            'seats'       => 'required|array|min:1',
-            'seats.*'     => 'integer|exists:seats,id',
+            // Hard cap per order: seats are locked, so unlimited arrays are abuse.
+            'seats'       => 'required|array|min:1|max:10',
+            'seats.*'     => 'integer|distinct|exists:seats,id',
             'user_id'     => 'nullable|integer|exists:users,id',
+        ], [
+            'seats.max' => 'Maksimal 10 kursi per pemesanan.',
+            'seats.*.distinct' => 'Kursi yang sama tidak boleh dipilih dua kali.',
         ]);
+
+        // The owner of the order must be the token holder, never a body id alone.
+        if (!empty($validated['user_id']) && !ApiAuth::owns($request, (int) $validated['user_id'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Anda tidak berhak membuat pesanan untuk akun ini.',
+            ], 403);
+        }
 
         $schedule = Schedule::findOrFail($validated['schedule_id']);
 

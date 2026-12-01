@@ -54,6 +54,21 @@ fun Fragment.showSnackbar(message: String, type: SnackbarType = SnackbarType.INF
 }
 
 /**
+ * Same Snackbar as [showSnackbar], plus one action button (e.g. "Muat ulang")
+ * used by the CAPTCHA widget when its page fails to load.
+ */
+fun Fragment.showSnackbarWithAction(
+    message: String,
+    actionLabel: String,
+    type: SnackbarType = SnackbarType.ERROR,
+    action: () -> Unit
+) {
+    val activity = activity
+    val rootView = activity?.findViewById<View>(android.R.id.content) ?: view ?: return
+    showAppSnackbar(rootView, message, type, null, actionLabel, action)
+}
+
+/**
  * Shows a Snackbar while a BottomSheetDialog is open.
  * Does NOT dismiss the dialog — anchors the Snackbar above the sheet so both stay visible.
  */
@@ -81,9 +96,12 @@ private fun showAppSnackbar(
     anchor: View,
     message: String,
     type: SnackbarType,
-    anchorView: View? = null
+    anchorView: View? = null,
+    actionLabel: String? = null,
+    action: (() -> Unit)? = null
 ) {
-    val snackbar = Snackbar.make(anchor, message, Snackbar.LENGTH_SHORT)
+    val duration = if (actionLabel != null) Snackbar.LENGTH_LONG else Snackbar.LENGTH_SHORT
+    val snackbar = Snackbar.make(anchor, message, duration)
 
     // Anchor above the bottom navigation (when present) so it never covers the tabs.
     // An explicit anchorView (e.g. a bottom sheet) always wins.
@@ -123,6 +141,16 @@ private fun showAppSnackbar(
         it.textSize = 14f
         it.gravity = Gravity.CENTER
         Log.d(TAG_FONT, "Snackbar typeface=${it.typeface} font=${interFont != null} msg=$message anchorView=${anchorView != null}")
+    }
+
+    if (actionLabel != null && action != null) {
+        snackbar.setAction(actionLabel) { action() }
+
+        // Style the action after setAction() creates it.
+        snackbarView.findViewById<TextView>(com.google.android.material.R.id.snackbar_action)?.let {
+            if (interFont != null) it.typeface = interFont
+            it.setTextColor(ContextCompat.getColor(anchor.context, R.color.white))
+        }
     }
 
     snackbar.show()

@@ -35,10 +35,28 @@
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="16dp"
         android:layout_marginTop="16dp"
+        android:fontFamily="@font/font_family_inter"
         android:textColor="@color/white"
         android:textSize="20sp"
         android:textStyle="bold"
         tools:text="Festival Film Pendek Indonesia" />
+
+    <!-- "Selesai" badge, same look as the other status labels -->
+    <TextView
+        android:id="@+id/tv_status"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/bg_badge_rounded"
+        android:fontFamily="@font/font_family_inter"
+        android:paddingHorizontal="8dp"
+        android:paddingVertical="3dp"
+        android:text="Selesai"
+        android:textColor="@android:color/white"
+        android:textSize="9sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
 
     <!-- Description: 3 lines + Show/Hide -->
     <TextView
@@ -75,6 +93,7 @@
 
     <!-- Date + place -->
     <LinearLayout
+        android:id="@+id/layout_date_box"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="16dp"

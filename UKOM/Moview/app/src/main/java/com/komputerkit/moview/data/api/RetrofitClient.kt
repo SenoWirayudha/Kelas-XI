@@ -1,5 +1,6 @@
 package com.komputerkit.moview.data.api
 
+import com.komputerkit.moview.util.AuthSession
 import com.komputerkit.moview.util.ErrorBus
 import com.komputerkit.moview.util.ErrorMessage
 import com.komputerkit.moview.util.ServerConfig
@@ -27,6 +28,20 @@ object RetrofitClient {
         val request = chain.request().newBuilder()
             .header("Connection", "close")
             .build()
+        chain.proceed(request)
+    }
+
+    // Attach the session token so user-owned routes (tickets, payments) can
+    // verify ownership server side.
+    private val authInterceptor = Interceptor { chain ->
+        val token = AuthSession.token
+        val request = if (!token.isNullOrBlank()) {
+            chain.request().newBuilder()
+                .header("Authorization", "Bearer $token")
+                .build()
+        } else {
+            chain.request()
+        }
         chain.proceed(request)
     }
 
@@ -72,6 +87,7 @@ object RetrofitClient {
     }
     
     private val okHttpClient = OkHttpClient.Builder()
+        .addInterceptor(authInterceptor)
         .addInterceptor(errorReportingInterceptor)
         .addInterceptor(loggingInterceptor)
         .addInterceptor(connectionCloseInterceptor)

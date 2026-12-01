@@ -7,6 +7,7 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Schedule;
 use App\Models\Ticket;
+use App\Support\ApiAuth;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -257,8 +258,16 @@ class TicketController extends Controller
      * GET /api/v1/users/{userId}/tickets
      * Returns ticket purchase history for a user.
      */
-    public function history(int $userId)
+    public function history(Request $request, int $userId)
     {
+        // Ownership: only the token holder may read this user's ticket history.
+        if (!ApiAuth::owns($request, $userId)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Anda tidak berhak melihat tiket akun ini.',
+            ], 403);
+        }
+
         $orders = Order::with([
             'schedule.movie',
             'schedule.festivalMovies',
@@ -346,6 +355,14 @@ class TicketController extends Controller
      */
     public function qrDetail(Request $request, int $userId, int $orderId)
     {
+        // Ownership: the QR token belongs to the order owner only.
+        if (!ApiAuth::owns($request, $userId)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Tiket ini bukan milik Anda.',
+            ], 403);
+        }
+
         $request->validate([
             'ticket_code' => 'nullable|string',
         ]);
@@ -582,6 +599,14 @@ class TicketController extends Controller
                 'success' => false,
                 'message' => 'Ticket not found.',
             ], 404);
+        }
+
+        // Only the buyer may read the ticket payload (it contains their email).
+        if (!ApiAuth::owns($request, (int) ($ticket->order->user_id ?? 0))) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Tiket ini bukan milik Anda.',
+            ], 403);
         }
 
         $schedule = $ticket->order->schedule;

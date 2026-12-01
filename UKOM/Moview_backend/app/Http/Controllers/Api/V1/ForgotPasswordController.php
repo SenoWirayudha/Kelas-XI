@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\PasswordResetToken;
+use App\Rules\StrongPassword;
 use App\Models\User;
 use App\Services\BrevoMailer;
+use App\Services\TurnstileService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
@@ -25,6 +27,15 @@ class ForgotPasswordController extends Controller
      */
     public function forgot(Request $request)
     {
+        // CAPTCHA protects the reset mailer; it is checked before the email so
+        // automated probing never reaches the enumeration-safe branch below.
+        if ($message = app(TurnstileService::class)->failureMessage($request)) {
+            return response()->json([
+                'success' => false,
+                'message' => $message,
+            ], 422);
+        }
+
         $validator = Validator::make($request->all(), [
             'email' => 'required|email',
         ]);
@@ -93,7 +104,7 @@ class ForgotPasswordController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'token' => 'required|string',
-            'password' => 'required|string|min:6|confirmed',
+            'password' => ['required', 'string', 'confirmed', new StrongPassword()],
         ]);
 
         if ($validator->fails()) {

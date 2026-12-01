@@ -145,4 +145,27 @@ class Schedule extends Model
             $now ? \Carbon\Carbon::instance($now) : null
         );
     }
+
+    /**
+     * True when the session can no longer be sold because it is over: the
+     * schedule is inactive, its films have ended, or its festival is over.
+     */
+    public function hasEnded(?\DateTimeInterface $now = null): bool
+    {
+        $now = $now ? \Carbon\Carbon::instance($now) : now();
+
+        if ($this->status !== 'active') {
+            return true;
+        }
+
+        if ($now->greaterThanOrEqualTo($this->endsAt())) {
+            return true;
+        }
+
+        $event = $this->event;
+
+        return $event !== null
+            && $event->end_date !== null
+            && $now->greaterThan($event->end_date->copy()->endOfDay());
+    }
 }

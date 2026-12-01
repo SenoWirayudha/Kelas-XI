@@ -26,6 +26,38 @@ object ErrorMessage {
     const val SERVER_BUSY = "Server sedang sibuk. Coba lagi sebentar lagi."
     const val TOO_MANY_TRIES = "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi."
 
+    /** Fallback for purchase failures whose response carries no `message`. */
+    const val GENERIC = "Terjadi kesalahan, coba lagi."
+
+    /**
+     * Message for ticket purchase errors: the backend `message` when present,
+     * otherwise [GENERIC]. Never returns the raw response body, an HTTP status
+     * or an exception name.
+     */
+    fun purchaseMessage(t: Throwable?, fallback: String = GENERIC): String {
+        if (t is CancellationException) return fallback
+
+        val raw = when (t) {
+            is HttpException -> parseErrorBody(t)
+            is SocketTimeoutException -> null
+            is IOException -> null
+            else -> serverMessageRaw(t)
+        }
+
+        val cleaned = raw?.trim()
+        if (cleaned.isNullOrEmpty() || looksTechnical(cleaned)) return fallback
+
+        return mapServerMessage(cleaned) ?: cleaned
+    }
+
+    /** JSON blobs, stack traces and HTTP statuses are not user-facing text. */
+    private fun looksTechnical(text: String): Boolean {
+        if (text.startsWith("{") || text.startsWith("[")) return true
+        if (text.startsWith("HTTP ")) return true
+        if (text.contains("Exception") && text.contains("at ")) return true
+        return text.length > 300
+    }
+
     /** Backend English message → Indonesian UI text. */
     private val SERVER_MAP = listOf(
         "Invalid email or password" to "Email atau password salah",

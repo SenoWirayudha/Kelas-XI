@@ -7,6 +7,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import com.komputerkit.moview.util.showSnackbar
+import com.komputerkit.moview.util.showSnackbarWithAction
 import com.komputerkit.moview.util.SnackbarType
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -18,7 +19,10 @@ import com.komputerkit.moview.R
 import com.komputerkit.moview.databinding.FragmentSignUpBinding
 import com.komputerkit.moview.data.repository.AuthRepository
 import com.komputerkit.moview.util.ErrorMessage
+import com.komputerkit.moview.util.PasswordChecklist
+import com.komputerkit.moview.util.PasswordPolicy
 import com.komputerkit.moview.util.ServerConfig
+import com.komputerkit.moview.util.TurnstileWebView
 import com.komputerkit.moview.util.loadBackdrop
 import com.komputerkit.moview.util.WindowInsetsHelper
 import kotlinx.coroutines.launch
@@ -30,6 +34,11 @@ class SignUpFragment : Fragment() {
     
     private var isPasswordVisible = false
     private val authRepository = AuthRepository()
+
+    private var turnstile: TurnstileWebView? = null
+    private var turnstileToken = ""
+    private var isLoading = false
+    private var passwordChecklist: PasswordChecklist? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -52,6 +61,39 @@ class SignUpFragment : Fragment() {
 
         setupImmersiveStatusBar()
         setupClickListeners()
+
+        // Password checklist: live feedback + submit gating.
+        passwordChecklist = PasswordChecklist(binding.layoutPasswordRules.root)
+        binding.etPassword.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(s: android.text.Editable?) {
+                val value = s?.toString().orEmpty()
+                passwordChecklist?.update(value)
+                updateSubmitEnabled()
+            }
+
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+        })
+        passwordChecklist?.update(binding.etPassword.text?.toString().orEmpty())
+
+        // CAPTCHA widget (hidden when the backend has no site key configured).
+        turnstile = TurnstileWebView(
+            binding.webTurnstile,
+            onTokenChanged = { token ->
+                turnstileToken = token
+                updateSubmitEnabled()
+            },
+            onReadyChanged = { updateSubmitEnabled() },
+            onError = { code ->
+                // Show the real error code so the cause is visible (e.g. 110200).
+                showSnackbarWithAction(
+                    "Verifikasi gagal (kode: $code)",
+                    "Coba lagi",
+                    SnackbarType.ERROR
+                ) { turnstile?.reset() }
+            }
+        )
+        updateSubmitEnabled()
     }
 
     /** Backdrop is ~38% of the screen on common phones (360x800dp); shorter
@@ -170,10 +212,15 @@ class SignUpFragment : Fragment() {
                 showSnackbar("Password wajib diisi", SnackbarType.ERROR)
                 return
             }
-            password.length < 6 -> {
-                showSnackbar("Password minimal 6 karakter", SnackbarType.ERROR)
+            !PasswordPolicy.isValid(password) -> {
+                showSnackbar(PasswordPolicy.MESSAGE, SnackbarType.ERROR)
                 return
             }
+        }
+
+        if (turnstile?.hasSiteKey == true && turnstileToken.isBlank()) {
+            showSnackbar("Selesaikan verifikasi keamanan dulu", SnackbarType.ERROR)
+            return
         }
 
         // Show loading state
@@ -182,7 +229,15 @@ class SignUpFragment : Fragment() {
         // Register step 1: backend emails a 6-digit OTP; the account is only
         // created after the OTP screen is verified.
         lifecycleScope.launch {
-            val result = authRepository.register(username, email, password)
+            val result = authRepository.register(
+                username,
+                email,
+                password,
+                turnstileToken.takeIf { it.isNotBlank() }
+            )
+
+            // A Turnstile token is single-use: always drop it after a submit.
+            turnstile?.reset()
 
             result.onSuccess { otpData ->
                 showLoading(false)
@@ -211,6 +266,7 @@ class SignUpFragment : Fragment() {
     }
     
     private fun showLoading(isLoading: Boolean) {
+        this.isLoading = isLoading
         if (isLoading) {
             binding.btnSignUp.text = ""
             binding.progressBar.visibility = View.VISIBLE
@@ -220,11 +276,21 @@ class SignUpFragment : Fragment() {
             binding.btnSignUp.text = "Daftar"
             binding.progressBar.visibility = View.GONE
             binding.tvSignupStatus.visibility = View.GONE
-            binding.btnSignUp.isEnabled = true
+            updateSubmitEnabled()
         }
     }
 
+    /** Submit stays disabled until the CAPTCHA (when enabled) has a token and
+     *  the password meets every rule. */
+    private fun updateSubmitEnabled() {
+        val captchaReady = turnstile?.hasSiteKey != true || turnstileToken.isNotBlank()
+        val passwordReady = PasswordPolicy.isValid(binding.etPassword.text?.toString().orEmpty())
+        binding.btnSignUp.isEnabled = !isLoading && captchaReady && passwordReady
+    }
+
     override fun onDestroyView() {
+        turnstile?.destroy()
+        turnstile = null
         super.onDestroyView()
         _binding = null
     }

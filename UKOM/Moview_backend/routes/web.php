@@ -45,6 +45,17 @@ Route::get('/reset-password/{token}', function (string $token) {
     return view('auth.reset-password', ['token' => $token]);
 })->name('password.reset');
 
+// Turnstile widget host page for the Android WebView. Loading it from the
+// backend keeps the widget hostname identical to the one registered in
+// Cloudflare (the app itself runs on a WebView without a real origin).
+Route::get('/turnstile-embed', function () {
+    return response()
+        ->view('turnstile.embed', [
+            'siteKey' => config('services.turnstile.site_key'),
+        ])
+        ->header('Cache-Control', 'no-store');
+})->middleware('no-store')->name('turnstile.embed');
+
 // Authentication
 Route::post('/logout', [AuthController::class, 'logout'])->middleware('no-store')->name('admin.logout');
 

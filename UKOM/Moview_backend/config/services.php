@@ -56,6 +56,14 @@ return [
         'is_production' => env('MIDTRANS_IS_PRODUCTION', false),
     ],
 
+    // Cloudflare Turnstile (CAPTCHA). Secret stays server-side only; the site
+    // key is the public value rendered into the widget.
+    'turnstile' => [
+        'site_key' => env('TURNSTILE_SITE_KEY'),
+        'secret_key' => env('TURNSTILE_SECRET_KEY'),
+        'verify_url' => env('TURNSTILE_VERIFY_URL', 'https://challenges.cloudflare.com/turnstile/v0/siteverify'),
+    ],
+
     'booking' => [
         'service_fee' => env('BOOKING_SERVICE_FEE', 4000),
         'pending_timeout_minutes' => env('BOOKING_PENDING_TIMEOUT_MINUTES', 7),

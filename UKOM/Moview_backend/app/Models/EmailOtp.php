@@ -18,7 +18,7 @@ use Illuminate\Database\Eloquent\Model;
 class EmailOtp extends Model
 {
     public const TTL_MINUTES = 5;
-    public const MAX_ATTEMPTS = 3;
+    public const MAX_ATTEMPTS = 5;
 
     public const PURPOSE_REGISTER = 'register';
     public const PURPOSE_CHANGE_PASSWORD = 'change_password';

@@ -93,6 +93,10 @@
         .message { display: none; margin-top: 20px; padding: 14px 16px; border-radius: 14px; font-size: 14px; line-height: 1.6; }
         .message.error { display: block; background-color: rgba(239, 68, 68, 0.12); color: var(--mv-error); border: 1px solid rgba(244, 67, 54, 0.35); }
         .message.success { display: block; background-color: rgba(34, 197, 94, 0.12); color: var(--mv-success); border: 1px solid rgba(76, 175, 80, 0.35); }
+        .pw-rules { list-style: none; margin: 10px 0 0 4px; padding: 0; }
+        .pw-rules li { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--mv-text-secondary); line-height: 1.9; }
+        .pw-rules li.met { color: var(--mv-success); }
+        .pw-rules li svg { width: 12px; height: 12px; flex: 0 0 auto; }
     </style>
 </head>
 <body class="moview-theme">
@@ -104,7 +108,7 @@
         <div id="reset-form">
             <label for="password">Password baru</label>
             <div class="input-wrap">
-                <input type="password" id="password" minlength="6" required autocomplete="new-password">
+                <input type="password" id="password" minlength="8" maxlength="64" required autocomplete="new-password">
                 <button type="button" class="eye-btn" onclick="togglePw('password', this)" aria-label="Toggle password visibility">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>
                 </button>
@@ -112,13 +116,22 @@
 
             <label for="password_confirmation">Konfirmasi password</label>
             <div class="input-wrap">
-                <input type="password" id="password_confirmation" minlength="6" required autocomplete="new-password">
+                <input type="password" id="password_confirmation" minlength="8" maxlength="64" required autocomplete="new-password">
                 <button type="button" class="eye-btn" onclick="togglePw('password_confirmation', this)" aria-label="Toggle password visibility">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>
                 </button>
             </div>
 
-            <button type="button" class="btn-submit" id="btn-submit" onclick="submitReset()">
+            <ul class="pw-rules" id="pw-rules">
+                <li data-rule="length"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>Min. 8 karakter</li>
+                <li data-rule="letter"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>Ada huruf</li>
+                <li data-rule="number"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>Ada angka</li>
+                <li data-rule="symbol"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>Ada simbol (! @ # $ % ^ &amp; *)</li>
+            </ul>
+
+            <p id="pw-match" class="pw-rules" style="color: var(--mv-error); display: none;">Konfirmasi password belum sama.</p>
+
+            <button type="button" class="btn-submit" id="btn-submit" disabled onclick="submitReset()">
                 <span class="btn-label">Simpan Password Baru</span>
                 <span class="spinner"></span>
             </button>
@@ -142,7 +155,49 @@
             }
         }
 
+        // Live checklist + submit gating (the backend rule is authoritative).
+        function pwState(value) {
+            return {
+                length: value.length >= 8 && value.length <= 64,
+                letter: /[A-Za-zÀ-ɏ]/.test(value),
+                number: /[0-9]/.test(value),
+                symbol: /[^A-Za-z0-9À-ɏ]/.test(value)
+            };
+        }
+
+        function refreshRules() {
+            var value = document.getElementById('password').value;
+            var confirm = document.getElementById('password_confirmation').value;
+            var state = pwState(value);
+            var rules = document.getElementById('pw-rules');
+            Object.keys(state).forEach(function (key) {
+                var item = rules.querySelector('[data-rule="' + key + '"]');
+                if (item) item.classList.toggle('met', state[key]);
+            });
+
+            var match = document.getElementById('pw-match');
+            var matches = confirm.length > 0 && confirm === value;
+            match.style.display = (confirm.length > 0 && !matches) ? 'block' : 'none';
+
+            var valid = state.length && state.letter && state.number && state.symbol && matches
+                && value === confirm;
+            document.getElementById('btn-submit').disabled = !valid;
+        }
+
+        document.getElementById('password').addEventListener('input', refreshRules);
+        document.getElementById('password_confirmation').addEventListener('input', refreshRules);
+        refreshRules();
+
         function submitReset() {
+            var rulesOk = pwState(document.getElementById('password').value);
+            var value = document.getElementById('password').value;
+            if (!(rulesOk.length && rulesOk.letter && rulesOk.number && rulesOk.symbol)
+                || value !== document.getElementById('password_confirmation').value) {
+                var message = document.getElementById('message');
+                message.className = 'message error';
+                message.textContent = 'Password minimal 8 karakter dan harus mengandung huruf, angka, dan simbol, serta sama dengan konfirmasi.';
+                return;
+            }
             var container = document.getElementById('reset-form');
             var button = document.getElementById('btn-submit');
             var message = document.getElementById('message');
@@ -168,7 +223,7 @@
             })
             .then(function (result) {
                 button.classList.remove('loading');
-                button.disabled = false;
+                refreshRules();
                 if (result.ok && result.data.success) {
                     container.style.display = 'none';
                     message.className = 'message success';
@@ -182,7 +237,7 @@
             })
             .catch(function () {
                 button.classList.remove('loading');
-                button.disabled = false;
+                refreshRules();
                 message.className = 'message error';
                 message.textContent = 'Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi.';
             });

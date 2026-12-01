@@ -75,18 +75,33 @@ class EventCardAdapter(
             binding.tvDates.text = "${formatDate(event.startDate)} - ${formatDate(event.endDate)}"
             binding.tvCinema.text = event.cinemaName.orEmpty()
 
+            // Finished festival: badge + dimmed card, price row replaced by a notice.
+            binding.tvStatus.visibility = if (event.isFinished) android.view.View.VISIBLE else android.view.View.GONE
+            binding.root.alpha = if (event.isFinished) 0.6f else 1f
+
             val saleNotice = if (event.salesOpen) null else formatSaleStart(event.saleStartsAt)
-            if (saleNotice != null) {
-                // Sales not open yet: the price row becomes an opening notice.
-                binding.tvPriceLabel.visibility = android.view.View.GONE
-                binding.tvPrice.visibility = android.view.View.GONE
-                binding.tvSaleNotice.visibility = android.view.View.VISIBLE
-                binding.tvSaleNotice.text = saleNotice
-            } else {
-                binding.tvPriceLabel.visibility = android.view.View.VISIBLE
-                binding.tvPrice.visibility = android.view.View.VISIBLE
-                binding.tvSaleNotice.visibility = android.view.View.GONE
-                binding.tvPrice.text = event.startPrice?.let { "Rp. ${formatPrice(it)}" } ?: "-"
+            when {
+                event.isFinished -> {
+                    binding.tvPriceLabel.visibility = android.view.View.GONE
+                    binding.tvPrice.visibility = android.view.View.GONE
+                    binding.tvSaleNotice.visibility = android.view.View.GONE
+                    binding.tvFinished.visibility = android.view.View.VISIBLE
+                }
+                saleNotice != null -> {
+                    // Sales not open yet: the price row becomes an opening notice.
+                    binding.tvPriceLabel.visibility = android.view.View.GONE
+                    binding.tvPrice.visibility = android.view.View.GONE
+                    binding.tvSaleNotice.visibility = android.view.View.VISIBLE
+                    binding.tvSaleNotice.text = saleNotice
+                    binding.tvFinished.visibility = android.view.View.GONE
+                }
+                else -> {
+                    binding.tvPriceLabel.visibility = android.view.View.VISIBLE
+                    binding.tvPrice.visibility = android.view.View.VISIBLE
+                    binding.tvSaleNotice.visibility = android.view.View.GONE
+                    binding.tvFinished.visibility = android.view.View.GONE
+                    binding.tvPrice.text = event.startPrice?.let { "Rp. ${formatPrice(it)}" } ?: "-"
+                }
             }
 
             Glide.with(context)

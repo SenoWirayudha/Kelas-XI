@@ -29,6 +29,7 @@ import com.komputerkit.moview.ui.auth.LoginFragment
 import com.komputerkit.moview.ui.auth.SignUpFragment
 import com.komputerkit.moview.ui.auth.VerifyOtpFragment
 import com.komputerkit.moview.ui.detail.MovieDetailFragment
+import com.komputerkit.moview.util.AuthSession
 import com.komputerkit.moview.util.PagerSwipeGesture
 import com.komputerkit.moview.util.WindowInsetsHelper
 import com.komputerkit.moview.util.showSnackbar
@@ -76,6 +77,9 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         WindowInsetsHelper.applyDarkSystemBars(this)
+
+        // Restore the bearer token so authenticated API calls work after a restart.
+        AuthSession.set(prefs().getString("authToken", null))
 
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -457,7 +461,8 @@ class MainActivity : AppCompatActivity() {
                 return@launch
             }
             val seen = prefs().getStringSet(KEY_SEEN_EVENTS, emptySet()).orEmpty()
-            setBioskopDot(events.any { it.id.toString() !in seen })
+            // Finished festivals are listed for reference only: no "new" dot.
+            setBioskopDot(events.any { !it.isFinished && it.id.toString() !in seen })
         }
     }
 

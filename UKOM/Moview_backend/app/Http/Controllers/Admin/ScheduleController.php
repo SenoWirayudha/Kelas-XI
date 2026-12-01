@@ -58,8 +58,10 @@ class ScheduleController extends Controller
         $studios = $studiosQuery->get();
 
         $isManager = $this->isManager();
+        // Manager: their own cinema is pinned by the backend (the select is hidden).
+        $lockedCinemaId = $isManager ? $this->scopedCinemaId() : null;
 
-        return view('admin.schedules.create', compact('movies', 'cinemas', 'studios', 'isManager'));
+        return view('admin.schedules.create', compact('movies', 'cinemas', 'studios', 'isManager', 'lockedCinemaId'));
     }
 
     public function store(Request $request)
@@ -69,7 +71,11 @@ class ScheduleController extends Controller
             'studio_id'    => 'required|exists:studios,id',
             'show_date'    => 'required|date|after_or_equal:today',
             'show_time'    => 'required|date_format:H:i',
-            'ticket_price' => 'required|numeric|min:0',
+            'ticket_price' => 'required|numeric|min:1|max:500000',
+        ], [
+            'show_date.after_or_equal' => 'Tanggal tayang tidak boleh di masa lalu.',
+            'ticket_price.min' => 'Harga tiket harus lebih dari 0 dan tidak boleh minus.',
+            'ticket_price.max' => 'Harga tiket terlalu besar.',
         ]);
 
         $this->authorizeStudio($validated['studio_id']);
@@ -130,8 +136,10 @@ class ScheduleController extends Controller
         $studios = $studiosQuery->get();
 
         $isManager = $this->isManager();
+        // Manager: their own cinema is pinned by the backend (the select is hidden).
+        $lockedCinemaId = $isManager ? $this->scopedCinemaId() : null;
 
-        return view('admin.schedules.edit', compact('schedule', 'movies', 'cinemas', 'studios', 'isManager'));
+        return view('admin.schedules.edit', compact('schedule', 'movies', 'cinemas', 'studios', 'isManager', 'lockedCinemaId'));
     }
 
     public function update(Request $request, $id)
@@ -144,7 +152,10 @@ class ScheduleController extends Controller
             'studio_id'    => 'required|exists:studios,id',
             'show_date'    => 'required|date',
             'show_time'    => 'required|date_format:H:i',
-            'ticket_price' => 'required|numeric|min:0',
+            'ticket_price' => 'required|numeric|min:1|max:500000',
+        ], [
+            'ticket_price.min' => 'Harga tiket harus lebih dari 0 dan tidak boleh minus.',
+            'ticket_price.max' => 'Harga tiket terlalu besar.',
         ]);
 
         $this->authorizeStudio($validated['studio_id']);

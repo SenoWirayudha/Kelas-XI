@@ -12,7 +12,9 @@ data class EventItem(
     val startPrice: Double?,
     val saleStartsAt: String? = null,
     /** Server-computed (WIB): false while the sale window has not opened yet. */
-    val salesOpen: Boolean = true
+    val salesOpen: Boolean = true,
+    /** Server-computed (WIB): the festival is over (label "Selesai"). */
+    val isFinished: Boolean = false
 )
 
 data class EventFilm(
@@ -61,5 +63,7 @@ data class EventDetail(
     val salesOpen: Boolean = true,
     /** Dates (YYYY-MM-DD) that actually have a session; used for the default tab. */
     val availableDates: List<String> = emptyList(),
+    /** Server-computed (WIB): the festival is over (label "Selesai"). */
+    val isFinished: Boolean = false,
     val sessions: List<EventSession> = emptyList()
 )

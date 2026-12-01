@@ -112,6 +112,13 @@ class EventDetailFragment : Fragment() {
             bindHeader(data)
             buildDateTabs(data)
 
+            // A finished festival never shows the buy bar.
+            if (data.isFinished) {
+                selectedSession = null
+                sessionAdapter.setSelected(-1)
+                hideBottomBar()
+            }
+
             SkeletonLoader.hide(binding.layoutSkeleton, binding.rvContent)
             binding.rvContent.visibility = View.VISIBLE
 
@@ -129,6 +136,11 @@ class EventDetailFragment : Fragment() {
     private fun bindHeader(data: EventDetail) {
         val header = headerBinding
         header.tvTitle.text = data.title
+
+        // Finished festival: badge in the header + dimmed date box.
+        header.tvStatus.visibility =
+            if (data.isFinished) android.view.View.VISIBLE else android.view.View.GONE
+        header.layoutDateBox.alpha = if (data.isFinished) 0.6f else 1f
 
         // No description: hide the view outright (GONE removes its margin too,
         // so no empty gap is left under the title).
@@ -312,6 +324,8 @@ class EventDetailFragment : Fragment() {
     private fun buyTicket() {
         val session = selectedSession ?: return
         val event = detail ?: return
+
+        if (event.isFinished) return
 
         binding.btnBuy.isEnabled = false
         lifecycleScope.launch {

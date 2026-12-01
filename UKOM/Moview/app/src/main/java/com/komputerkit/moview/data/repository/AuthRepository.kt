@@ -23,9 +23,9 @@ class AuthRepository {
      * Register step 1: asks the backend to email a 6-digit OTP. Success only
      * means "OTP sent" — the account is created after verifyOtp() succeeds.
      */
-    suspend fun register(username: String, email: String, password: String): Result<RegisterOtpData> = withContext(Dispatchers.IO) {
+    suspend fun register(username: String, email: String, password: String, turnstileToken: String? = null): Result<RegisterOtpData> = withContext(Dispatchers.IO) {
         try {
-            val request = RegisterRequest(username, email, password)
+            val request = RegisterRequest(username, email, password, turnstileToken)
             val response = apiService.register(request)
             
             if (response.success && response.data != null) {
@@ -65,9 +65,9 @@ class AuthRepository {
     }
 
     /** Requests a fresh OTP for a pending registration (60s server cooldown). */
-    suspend fun resendOtp(email: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun resendOtp(email: String, turnstileToken: String? = null): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            val response = apiService.resendOtp(ResendOtpRequest(email))
+            val response = apiService.resendOtp(ResendOtpRequest(email, turnstileToken))
             if (response.success) {
                 Result.success(Unit)
             } else {
@@ -79,9 +79,9 @@ class AuthRepository {
         }
     }
     
-    suspend fun login(identifier: String, password: String): Result<LoginData> = withContext(Dispatchers.IO) {
+    suspend fun login(identifier: String, password: String, turnstileToken: String? = null): Result<LoginData> = withContext(Dispatchers.IO) {
         try {
-            val request = LoginRequest(identifier, password)
+            val request = LoginRequest(identifier, password, turnstileToken)
             val response = apiService.login(request)
             
             if (response.success && response.data != null) {
@@ -117,9 +117,9 @@ class AuthRepository {
      * Requests a password reset link. The backend always answers generically,
      * so success here only means "request accepted" — never "email exists".
      */
-    suspend fun forgotPassword(email: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun forgotPassword(email: String, turnstileToken: String? = null): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            val response = apiService.forgotPassword(ForgotPasswordRequest(email))
+            val response = apiService.forgotPassword(ForgotPasswordRequest(email, turnstileToken))
             if (response.success) {
                 Result.success(Unit)
             } else {

@@ -5,6 +5,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import com.komputerkit.moview.util.showSnackbar
+import com.komputerkit.moview.util.showSnackbarWithAction
 import com.komputerkit.moview.util.SnackbarType
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -17,6 +18,7 @@ import com.komputerkit.moview.databinding.FragmentForgotPasswordBinding
 import com.komputerkit.moview.data.repository.AuthRepository
 import com.komputerkit.moview.util.ErrorMessage
 import com.komputerkit.moview.util.ServerConfig
+import com.komputerkit.moview.util.TurnstileWebView
 import com.komputerkit.moview.util.loadBackdrop
 import com.komputerkit.moview.util.WindowInsetsHelper
 import kotlinx.coroutines.launch
@@ -27,6 +29,10 @@ class ForgotPasswordFragment : Fragment() {
     private val binding get() = _binding!!
 
     private val authRepository = AuthRepository()
+
+    private var turnstile: TurnstileWebView? = null
+    private var turnstileToken = ""
+    private var isLoading = false
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -69,6 +75,25 @@ class ForgotPasswordFragment : Fragment() {
         binding.btnBackToLogin.setOnClickListener {
             findNavController().navigateUp()
         }
+
+        // CAPTCHA widget (hidden when the backend has no site key configured).
+        turnstile = TurnstileWebView(
+            binding.webTurnstile,
+            onTokenChanged = { token ->
+                turnstileToken = token
+                updateSubmitEnabled()
+            },
+            onReadyChanged = { updateSubmitEnabled() },
+            onError = { code ->
+                // Show the real error code so the cause is visible (e.g. 110200).
+                showSnackbarWithAction(
+                    "Verifikasi gagal (kode: $code)",
+                    "Coba lagi",
+                    SnackbarType.ERROR
+                ) { turnstile?.reset() }
+            }
+        )
+        updateSubmitEnabled()
 
         loadHeroCredit()
         adjustHeroGuideline()
@@ -134,10 +159,22 @@ class ForgotPasswordFragment : Fragment() {
             }
         }
 
+        if (turnstile?.hasSiteKey == true && turnstileToken.isBlank()) {
+            showSnackbar("Selesaikan verifikasi keamanan dulu", SnackbarType.ERROR)
+            return
+        }
+
         showLoading(true)
 
         lifecycleScope.launch {
-            val result = authRepository.forgotPassword(email)
+            val result = authRepository.forgotPassword(
+                email,
+                turnstileToken.takeIf { it.isNotBlank() }
+            )
+
+            // A Turnstile token is single-use: always drop it after a submit.
+            turnstile?.reset()
+
             result.onSuccess {
                 showLoading(false)
                 showConfirmation()
@@ -151,6 +188,7 @@ class ForgotPasswordFragment : Fragment() {
     }
 
     private fun showLoading(isLoading: Boolean) {
+        this.isLoading = isLoading
         if (isLoading) {
             binding.btnSend.text = ""
             binding.progressBar.visibility = View.VISIBLE
@@ -160,8 +198,14 @@ class ForgotPasswordFragment : Fragment() {
             binding.btnSend.text = "Kirim Link Reset"
             binding.progressBar.visibility = View.GONE
             binding.tvSendStatus.visibility = View.GONE
-            binding.btnSend.isEnabled = true
+            updateSubmitEnabled()
         }
+    }
+
+    /** Submit stays disabled until the CAPTCHA (when enabled) has a token. */
+    private fun updateSubmitEnabled() {
+        val captchaReady = turnstile?.hasSiteKey != true || turnstileToken.isNotBlank()
+        binding.btnSend.isEnabled = !isLoading && captchaReady
     }
 
     /**
@@ -174,10 +218,13 @@ class ForgotPasswordFragment : Fragment() {
         binding.tvSubtitle.visibility = View.GONE
         binding.cardEmail.visibility = View.GONE
         binding.btnSend.visibility = View.GONE
+        binding.webTurnstile.visibility = View.GONE
         binding.layoutConfirmation.visibility = View.VISIBLE
     }
 
     override fun onDestroyView() {
+        turnstile?.destroy()
+        turnstile = null
         super.onDestroyView()
         _binding = null
     }

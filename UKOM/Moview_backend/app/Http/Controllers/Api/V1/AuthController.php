@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\EmailOtp;
+use App\Rules\StrongPassword;
 use App\Services\BrevoMailer;
+use App\Services\TurnstileService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +24,14 @@ class AuthController extends Controller
      */
     public function login(Request $request)
     {
+        // CAPTCHA is checked before any credential lookup.
+        if ($message = app(TurnstileService::class)->failureMessage($request)) {
+            return response()->json([
+                'success' => false,
+                'message' => $message,
+            ], 422);
+        }
+
         // Validate input. `identifier` is email OR username; `email` is still
         // accepted for older app builds.
         $validator = Validator::make($request->all(), [
@@ -42,6 +52,21 @@ class AuthController extends Controller
         // Allow the "@username" shorthand.
         $identifier = ltrim($identifier, '@');
 
+        // Brute-force guard: 5 failures lock the IP and the account for 15 minutes.
+        $ipKey = 'api-login-ip:' . $request->ip();
+        $accountKey = 'api-login-account:' . sha1(mb_strtolower($identifier));
+        $lockedKey = RateLimiter::tooManyAttempts($ipKey, 5) ? $ipKey
+            : (RateLimiter::tooManyAttempts($accountKey, 5) ? $accountKey : null);
+
+        if ($lockedKey !== null) {
+            $minutes = max(1, (int) ceil(RateLimiter::availableIn($lockedKey) / 60));
+
+            return response()->json([
+                'success' => false,
+                'message' => "Terlalu banyak percobaan masuk. Coba lagi dalam {$minutes} menit.",
+            ], 429);
+        }
+
         try {
             // Single generic failure so the client cannot tell whether the
             // account exists or the password was wrong.
@@ -53,6 +78,9 @@ class AuthController extends Controller
             if ($identifier === '') {
                 return $invalidCredentials;
             }
+
+            RateLimiter::hit($ipKey, 900);
+            RateLimiter::hit($accountKey, 900);
 
             // Resolve email or username in a case-insensitive way. Emails are
             // stored lowercase; usernames may be mixed case.
@@ -88,8 +116,14 @@ class AuthController extends Controller
 
             // Verify password
             if (!Hash::check($request->password, $user->password)) {
+                RateLimiter::hit($ipKey, 900);
+                RateLimiter::hit($accountKey, 900);
+
                 return $invalidCredentials;
             }
+
+            RateLimiter::clear($ipKey);
+            RateLimiter::clear($accountKey);
 
             // Generate simple token (in production, use Laravel Sanctum or JWT)
             $token = base64_encode($user->id . '|' . time() . '|' . uniqid());
@@ -139,17 +173,25 @@ class AuthController extends Controller
      */
     public function register(Request $request)
     {
+        // CAPTCHA protects the OTP mailer from automated abuse.
+        if ($message = app(TurnstileService::class)->failureMessage($request)) {
+            return response()->json([
+                'success' => false,
+                'message' => $message,
+            ], 422);
+        }
+
         // Validate input
         $validator = Validator::make($request->all(), [
             'username' => 'required|string|min:3|max:255',
             'email' => 'required|email|max:255',
-            'password' => 'required|string|min:6'
+            'password' => ['required', 'string', new StrongPassword()],
         ]);
 
         if ($validator->fails()) {
             return response()->json([
                 'success' => false,
-                'message' => 'Validation failed',
+                'message' => $validator->errors()->first(),
                 'errors' => $validator->errors()
             ], 422);
         }
@@ -181,12 +223,24 @@ class AuthController extends Controller
                 ], 409);
             }
 
+            // Hourly send cap (initial request + resends share the same bucket).
+            $hourKey = 'otp-hour:register:' . sha1($email);
+            if (RateLimiter::tooManyAttempts($hourKey, 5)) {
+                $minutes = max(1, (int) ceil(RateLimiter::availableIn($hourKey) / 60));
+
+                return response()->json([
+                    'success' => false,
+                    'message' => "Terlalu banyak permintaan kode untuk email ini. Coba lagi dalam {$minutes} menit.",
+                ], 429);
+            }
+            RateLimiter::hit($hourKey, 3600);
+
             $sent = $this->issueOtp($email, [
                 'purpose' => EmailOtp::PURPOSE_REGISTER,
                 'username' => $request->username,
                 // Stored hashed — plaintext never leaves this request.
                 'password' => Hash::make($request->password),
-            ]);
+            ], null, $request->ip());
 
             if (! $sent) {
                 return response()->json([
@@ -364,6 +418,14 @@ class AuthController extends Controller
      */
     public function resendOtp(Request $request)
     {
+        // Requesting another OTP is an OTP request too: same CAPTCHA gate.
+        if ($message = app(TurnstileService::class)->failureMessage($request)) {
+            return response()->json([
+                'success' => false,
+                'message' => $message,
+            ], 422);
+        }
+
         $validator = Validator::make($request->all(), [
             'email' => 'required|email',
         ]);
@@ -388,6 +450,17 @@ class AuthController extends Controller
             ], 429);
         }
 
+        // Hourly send cap shared with the initial registration request.
+        $hourKey = 'otp-hour:register:' . sha1($email);
+        if (RateLimiter::tooManyAttempts($hourKey, 5)) {
+            $minutes = max(1, (int) ceil(RateLimiter::availableIn($hourKey) / 60));
+
+            return response()->json([
+                'success' => false,
+                'message' => "Terlalu banyak permintaan kode untuk email ini. Coba lagi dalam {$minutes} menit.",
+            ], 429);
+        }
+
         $record = EmailOtp::pending($email, EmailOtp::PURPOSE_REGISTER);
 
         if (!$record) {
@@ -398,9 +471,10 @@ class AuthController extends Controller
         }
 
         RateLimiter::hit($key, 60);
+        RateLimiter::hit($hourKey, 3600);
 
         try {
-            $sent = $this->issueOtp($email, $record->payload, $record);
+            $sent = $this->issueOtp($email, $record->payload, $record, $request->ip());
 
             if (! $sent) {
                 RateLimiter::clear($key);
@@ -430,7 +504,7 @@ class AuthController extends Controller
      * @return bool false when the mail provider did not accept the message
      *              (the stored row is removed again in that case).
      */
-    private function issueOtp(string $email, array $payload, ?EmailOtp $existing = null): bool
+    private function issueOtp(string $email, array $payload, ?EmailOtp $existing = null, ?string $ipAddress = null): bool
     {
         // Replace only this purpose's code: a pending delete-account (or
         // change-password) code for the same email must survive.
@@ -452,11 +526,12 @@ class AuthController extends Controller
 
         $username = (string) ($payload['username'] ?? '');
         $ttl = EmailOtp::TTL_MINUTES;
+        $ipAddress = $ipAddress ?: request()->ip();
 
         $sent = app(BrevoMailer::class)->send(
             $email,
             'Kode Verifikasi — Moview',
-            view('emails.otp-register', compact('username', 'code', 'ttl'))->render()
+            view('emails.otp-register', compact('username', 'code', 'ttl', 'ipAddress'))->render()
         );
 
         if (! $sent) {

@@ -264,20 +264,35 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Password Requirements -->
-        <TextView
-            android:id="@+id/tv_password_hint"
+        <!-- Password requirements: live checklist (turns green as rules are met) -->
+        <include
+            android:id="@+id/layout_password_rules"
+            layout="@layout/view_password_checklist"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/auth_side_margin"
             android:layout_marginEnd="@dimen/auth_side_margin"
             android:layout_marginTop="@dimen/auth_gap_small"
-            android:text="Minimal 6 karakter"
-            android:textColor="@color/text_secondary"
-            android:textSize="12sp"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/card_password" />
+
+        <!-- CAPTCHA (Cloudflare Turnstile), hidden until the page reports a site key -->
+        <WebView
+            android:id="@+id/web_turnstile"
+            android:layout_width="0dp"
+            android:layout_height="74dp"
+            android:minHeight="70dp"
+            android:layout_marginStart="@dimen/auth_side_margin"
+            android:layout_marginEnd="@dimen/auth_side_margin"
+            android:layout_marginTop="4dp"
+            android:background="@android:color/transparent"
+            android:overScrollMode="never"
+            android:scrollbars="none"
+            android:visibility="gone"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/layout_password_rules" />
 
         <!-- Sign Up Button -->
         <com.google.android.material.button.MaterialButton
@@ -298,7 +313,7 @@
             app:cornerRadius="@dimen/corner_control"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/tv_password_hint" />
+            app:layout_constraintTop_toBottomOf="@id/web_turnstile" />
 
         <!-- Loading Indicator (Hidden by default) -->
         <ProgressBar

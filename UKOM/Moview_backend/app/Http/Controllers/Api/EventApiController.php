@@ -19,14 +19,17 @@ use Illuminate\Support\Facades\DB;
  */
 class EventApiController extends Controller
 {
-    /** GET /api/v1/events — published, not finished yet. */
+    /** GET /api/v1/events — published events, finished ones last. */
     public function index()
     {
         $events = Event::with('cinema')
             ->where('is_published', true)
-            ->where('end_date', '>=', FestivalSchedule::today())
-            // Ongoing first, then upcoming by the nearest start date.
-            ->orderByRaw('CASE WHEN start_date <= ? THEN 0 ELSE 1 END', [FestivalSchedule::today()])
+            // Finished festivals stay listed (labelled "Selesai" in the app),
+            // everything else is ordered ongoing → upcoming → finished.
+            ->orderByRaw('CASE WHEN end_date < ? THEN 2 WHEN start_date <= ? THEN 0 ELSE 1 END', [
+                FestivalSchedule::today(),
+                FestivalSchedule::today(),
+            ])
             ->orderBy('start_date')
             ->get()
             ->map(function (Event $event) {
@@ -43,6 +46,8 @@ class EventApiController extends Controller
                     }
                 }
 
+                $status = $this->eventStatus($event, $sessions);
+
                 return [
                     'id' => $event->id,
                     'judul' => $event->title,
@@ -52,8 +57,9 @@ class EventApiController extends Controller
                     'tanggal_selesai' => $event->end_date->format('Y-m-d'),
                     'nama_bioskop' => $event->cinema?->cinema_name,
                     'harga_mulai' => $prices ? (float) min($prices) : null,
-                    // Server clock (WIB): coming_soon before the start date, berlangsung otherwise.
-                    'status_event' => $this->eventStatus($event),
+                    // Server clock (WIB): selesai / coming_soon / berlangsung.
+                    'status_event' => $status,
+                    'selesai' => $status === self::EVENT_FINISHED,
                     'sale_starts_at' => $event->sale_starts_at?->format('Y-m-d H:i:s'),
                     'penjualan_dibuka' => $this->salesOpen($event),
                 ];
@@ -62,12 +68,49 @@ class EventApiController extends Controller
         return response()->json(['success' => true, 'data' => $events]);
     }
 
-    /** coming_soon | berlangsung, evaluated on the server clock (WIB). */
-    private function eventStatus(Event $event): string
+    public const EVENT_FINISHED = 'selesai';
+    public const EVENT_COMING_SOON = 'coming_soon';
+    public const EVENT_ONGOING = 'berlangsung';
+
+    /**
+     * selesai | coming_soon | berlangsung, evaluated on the server clock (WIB).
+     * An event is finished once its end date passed, or its last active session
+     * has already ended.
+     */
+    private function eventStatus(Event $event, $sessions = null): string
     {
+        $sessions = $sessions ?? Schedule::where('event_id', $event->id)
+            ->where('status', 'active')
+            ->get();
+
+        if ($this->eventFinished($event, $sessions)) {
+            return self::EVENT_FINISHED;
+        }
+
         return $event->start_date->format('Y-m-d') > FestivalSchedule::today()
-            ? 'coming_soon'
-            : 'berlangsung';
+            ? self::EVENT_COMING_SOON
+            : self::EVENT_ONGOING;
+    }
+
+    /** End date passed, or every active session of the festival has ended. */
+    private function eventFinished(Event $event, $sessions = null): bool
+    {
+        if ($event->end_date->format('Y-m-d') < FestivalSchedule::today()) {
+            return true;
+        }
+
+        $sessions = $sessions ?? Schedule::where('event_id', $event->id)
+            ->where('status', 'active')
+            ->get();
+
+        if ($sessions->isEmpty()) {
+            return false;
+        }
+
+        $now = FestivalSchedule::now();
+        $lastEnd = $sessions->map(fn (Schedule $session) => $session->endsAt())->max();
+
+        return $lastEnd !== null && $now->greaterThanOrEqualTo($lastEnd);
     }
 
     /** True when ticket sales have started (or no sale window is configured). */
@@ -115,6 +158,7 @@ class EventApiController extends Controller
                 'sale_starts_at' => $event->sale_starts_at?->format('Y-m-d H:i:s'),
                 'penjualan_dibuka' => $this->salesOpen($event),
                 'status_event' => $this->eventStatus($event),
+                'selesai' => $this->eventFinished($event),
                 'tanggal_sesi' => $sessionDates,
                 // Metadata only. Sessions come from GET /events/{id}/sessions?tanggal=...
                 'sessions' => [],

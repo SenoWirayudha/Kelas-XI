@@ -10,10 +10,9 @@ import com.komputerkit.moview.data.api.CreatePaymentResponseDto
 import com.komputerkit.moview.data.api.RetrofitClient
 import com.komputerkit.moview.data.api.SyncPaymentStatusRequest
 import com.komputerkit.moview.data.api.ValidatePromoRequest
+import com.komputerkit.moview.util.ErrorMessage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import org.json.JSONObject
-import retrofit2.HttpException
 
 data class OrderSummaryUiState(
     val isCreatingPayment: Boolean = false,
@@ -83,20 +82,8 @@ class OrderSummaryViewModel(application: Application) : AndroidViewModel(applica
                     )
                 }
             } catch (e: Exception) {
-                val errorMessage = when (e) {
-                    is HttpException -> {
-                        val rawBody = e.response()?.errorBody()?.string()
-                        if (!rawBody.isNullOrBlank()) {
-                            runCatching {
-                                JSONObject(rawBody).optString("message")
-                            }.getOrNull().takeUnless { it.isNullOrBlank() }
-                                ?: rawBody
-                        } else {
-                            e.message()
-                        }
-                    }
-                    else -> e.message
-                } ?: "Terjadi kesalahan jaringan"
+                // Only the backend `message` reaches the Snackbar; no raw body.
+                val errorMessage = ErrorMessage.purchaseMessage(e)
 
                 _uiState.postValue(
                     (_uiState.value ?: OrderSummaryUiState()).copy(
@@ -161,18 +148,8 @@ class OrderSummaryViewModel(application: Application) : AndroidViewModel(applica
                     )
                 }
             } catch (e: Exception) {
-                val errorMessage = when (e) {
-                    is HttpException -> {
-                        val rawBody = e.response()?.errorBody()?.string()
-                        if (!rawBody.isNullOrBlank()) {
-                            runCatching { JSONObject(rawBody).optString("message") }
-                                .getOrNull().takeUnless { it.isNullOrBlank() } ?: rawBody
-                        } else {
-                            e.message()
-                        }
-                    }
-                    else -> e.message
-                } ?: "Terjadi kesalahan jaringan"
+                // Same rule for the promo preview: message or generic text.
+                val errorMessage = ErrorMessage.purchaseMessage(e)
 
                 _uiState.postValue(
                     (_uiState.value ?: OrderSummaryUiState()).copy(
@@ -251,20 +228,10 @@ class OrderSummaryViewModel(application: Application) : AndroidViewModel(applica
                         lastError = response.message ?: "Gagal sinkronisasi status pembayaran"
                     }
                 } catch (e: Exception) {
-                    lastError = when (e) {
-                        is HttpException -> {
-                            val rawBody = e.response()?.errorBody()?.string()
-                            if (!rawBody.isNullOrBlank()) {
-                                runCatching {
-                                    JSONObject(rawBody).optString("message")
-                                }.getOrNull().takeUnless { it.isNullOrBlank() }
-                                    ?: rawBody
-                            } else {
-                                e.message()
-                            }
-                        }
-                        else -> e.message
-                    } ?: "Terjadi kesalahan jaringan"
+                    lastError = ErrorMessage.purchaseMessage(
+                        e,
+                        "Gagal sinkronisasi status pembayaran"
+                    )
                 }
 
                 if (attempt < maxAttempts) {

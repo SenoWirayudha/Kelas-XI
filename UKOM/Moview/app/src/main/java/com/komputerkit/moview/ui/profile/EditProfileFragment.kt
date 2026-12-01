@@ -43,6 +43,9 @@ import com.komputerkit.moview.util.showSnackbar
 import com.komputerkit.moview.util.SnackbarType
 import com.komputerkit.moview.util.SocialLink
 import com.komputerkit.moview.util.ErrorMessage
+import com.komputerkit.moview.util.AuthSession
+import com.komputerkit.moview.util.PasswordChecklist
+import com.komputerkit.moview.util.PasswordPolicy
 import com.komputerkit.moview.util.TmdbImageUrl
 import com.yalantis.ucrop.UCrop
 import kotlinx.coroutines.launch
@@ -99,6 +102,7 @@ class EditProfileFragment : Fragment() {
     private var changePwSubmitting = false
     private var changePwResendTimer: CountDownTimer? = null
     private var newPasswordVisible = false
+    private var passwordChecklist: PasswordChecklist? = null
     private var confirmPasswordVisible = false
     private var deleteOtpBusy = false
 
@@ -1039,6 +1043,27 @@ class EditProfileFragment : Fragment() {
             updateChangePasswordButtons()
         }
 
+        // Live password checklist + submit gating (same rules as Register).
+        passwordChecklist = PasswordChecklist(binding.layoutPasswordRules.root)
+        binding.etChangeNewPassword.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(s: android.text.Editable?) {
+                passwordChecklist?.update(s?.toString().orEmpty())
+                updateChangePasswordButtons()
+            }
+
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+        })
+        binding.etChangeConfirmPassword.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(s: android.text.Editable?) {
+                updateChangePasswordButtons()
+            }
+
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+        })
+        passwordChecklist?.update(binding.etChangeNewPassword.text?.toString().orEmpty())
+
         restoreChangePasswordState()
     }
 
@@ -1128,8 +1153,8 @@ class EditProfileFragment : Fragment() {
                 showSnackbar("Password baru wajib diisi", SnackbarType.ERROR)
                 false
             }
-            password.length < 6 -> {
-                showSnackbar("Password minimal 6 karakter", SnackbarType.ERROR)
+            !PasswordPolicy.isValid(password) -> {
+                showSnackbar(PasswordPolicy.MESSAGE, SnackbarType.ERROR)
                 false
             }
             password != confirm -> {
@@ -1258,7 +1283,8 @@ class EditProfileFragment : Fragment() {
         }
 
         val otpLength = binding.etChangeOtp.text?.toString().orEmpty().length
-        binding.btnChangePassword.isEnabled = otpSent && otpLength == 6 && !changePwSubmitting
+        val passwordReady = changePasswordReady()
+        binding.btnChangePassword.isEnabled = otpSent && otpLength == 6 && passwordReady && !changePwSubmitting
         binding.btnChangePassword.text =
             if (changePwSubmitting) "Menyimpan..." else "Ganti Password"
 
@@ -1269,6 +1295,14 @@ class EditProfileFragment : Fragment() {
 
     private fun secondsCeil(millis: Long): Int =
         (millis / 1000).toInt() + if (millis % 1000 > 0) 1 else 0
+
+    /** Password meets every rule and matches the confirmation field. */
+    private fun changePasswordReady(): Boolean {
+        if (_binding == null) return false
+        val password = binding.etChangeNewPassword.text?.toString().orEmpty()
+        val confirm = binding.etChangeConfirmPassword.text?.toString().orEmpty()
+        return PasswordPolicy.isValid(password) && password == confirm
+    }
 
     private fun setPasswordVisible(
         edit: android.widget.EditText,
@@ -1429,6 +1463,7 @@ class EditProfileFragment : Fragment() {
             remove("tempProfilePhotoUri")
             apply()
         }
+        AuthSession.clear()
         // Drop Glide's memory + disk cache as well: the previous account's
         // photos must not be shown from cache after switching accounts.
         Glide.get(requireContext()).clearMemory()

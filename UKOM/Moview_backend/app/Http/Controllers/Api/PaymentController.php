@@ -13,6 +13,7 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Services\PendingOrderCleanupService;
 use App\Services\PromoService;
+use App\Support\ApiAuth;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -93,15 +94,38 @@ class PaymentController extends Controller
         $validated = $request->validate([
             'user_id' => 'required|integer|exists:users,id',
             'schedule_id' => 'required|integer|exists:schedules,id',
-            'selected_seats' => 'required|array|min:1',
-            'selected_seats.*' => 'integer|exists:seats,id',
+            'selected_seats' => 'required|array|min:1|max:10',
+            'selected_seats.*' => 'integer|distinct|exists:seats,id',
             'payment_method' => 'nullable|string|in:gopay,qris,bank_transfer',
             'promo_code' => 'nullable|string|max:32',
+        ], [
+            'selected_seats.max' => 'Maksimal 10 kursi per pemesanan.',
+            'selected_seats.*.distinct' => 'Kursi yang sama tidak boleh dipilih dua kali.',
         ]);
+
+        // Only the token holder may pay for their own order. Prices are never
+        // read from the request: they are recomputed below from the database.
+        if (!ApiAuth::owns($request, (int) $validated['user_id'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Anda tidak berhak membuat pembayaran untuk akun ini.',
+            ], 403);
+        }
 
         $schedule = Schedule::with(['movie', 'studio.cinema.service'])->findOrFail($validated['schedule_id']);
         $user = User::findOrFail($validated['user_id']);
         $seatIds = $validated['selected_seats'];
+
+        // A session that is already over (or a festival that has ended) can never
+        // be sold, online or offline — checked before any seat work.
+        if ($schedule->hasEnded()) {
+            return response()->json([
+                'success' => false,
+                'message' => $schedule->isFestival()
+                    ? 'Event ini sudah berakhir.'
+                    : 'Sesi ini sudah berakhir.',
+            ], 422);
+        }
 
         if (! $schedule->isOnlineOpen()) {
             return response()->json([
@@ -137,7 +161,6 @@ class PaymentController extends Controller
                 if ($preSeats->count() !== count(array_unique($seatIds))) {
                     abort(422, 'Ada kursi yang tidak valid.');
                 }
-
                 $groups = $preSeats->pluck('seat_group')->filter()->unique()->all();
                 $groupSeatIds = [];
                 if (!empty($groups)) {
@@ -163,7 +186,7 @@ class PaymentController extends Controller
                     );
                 if ($invalid->isNotEmpty()) {
                     $codes = $invalid->pluck('seat_code')->implode(', ');
-                    abort(422, "Seat tidak dapat dijual: {$codes}");
+                    abort(422, "Kursi tidak dapat dijual: {$codes}");
                 }
 
                 // Paired atomicity: a requested paired seat group must include every member
@@ -191,7 +214,7 @@ class PaymentController extends Controller
 
                 if (!empty($alreadyBooked)) {
                     $codes = Seat::whereIn('id', $alreadyBooked)->pluck('seat_code')->implode(', ');
-                    abort(409, "Seat(s) no longer available: {$codes}");
+                    abort(409, "Kursi sudah terjual: {$codes}. Silakan pilih kursi lain.");
                 }
 
                 $ticketSubtotal = 0;
@@ -373,11 +396,13 @@ class PaymentController extends Controller
                     ->post($snapUrl, $payload);
 
                 if (!$snapResponse->successful()) {
-                    $midtransMessage = $snapResponse->json('error_messages.0')
-                        ?? $snapResponse->json('status_message')
-                        ?? $snapResponse->body();
+                    // Midtrans bodies are JSON: never surface raw JSON to the app.
+                    Log::warning('Midtrans create failed', [
+                        'status' => $snapResponse->status(),
+                        'body' => $snapResponse->body(),
+                    ]);
 
-                    abort(502, 'Gagal membuat transaksi Midtrans: ' . $midtransMessage);
+                    abort(502, 'Gagal membuat transaksi pembayaran. Silakan coba lagi.');
                 }
 
                 $snapData = $snapResponse->json();
@@ -422,15 +447,18 @@ class PaymentController extends Controller
                 ],
             ]);
         } catch (ValidationException $e) {
+            // Keep the specific Indonesian rule message (jumlah kursi, promo, ...).
+            $first = collect($e->errors())->flatten()->first();
+
             return response()->json([
                 'success' => false,
-                'message' => 'Validasi gagal.',
+                'message' => is_string($first) && $first !== '' ? $first : 'Validasi gagal.',
                 'errors' => $e->errors(),
             ], 422);
         } catch (HttpExceptionInterface $e) {
             return response()->json([
                 'success' => false,
-                'message' => $e->getMessage() ?: 'Permintaan pembayaran gagal.',
+                'message' => $this->friendlyHttpMessage($e),
             ], $e->getStatusCode());
         } catch (\Throwable $e) {
             Log::error('Payment create failed', [
@@ -463,9 +491,16 @@ class PaymentController extends Controller
         }
 
         $serverKey = env('MIDTRANS_SERVER_KEY');
-        if (!empty($serverKey) && !empty($signatureKey) && !empty($statusCode) && !empty($grossAmount)) {
+
+        // With a server key configured the notification MUST be signed: a
+        // callback without the four signed fields is never trusted.
+        if (!empty($serverKey)) {
+            if (empty($signatureKey) || empty($statusCode) || $grossAmount === null || $grossAmount === '') {
+                return response()->json(['success' => false, 'message' => 'Signature tidak lengkap.'], 403);
+            }
+
             $expected = hash('sha512', $orderCode . $statusCode . $grossAmount . $serverKey);
-            if (!hash_equals($expected, $signatureKey)) {
+            if (!hash_equals($expected, (string) $signatureKey)) {
                 return response()->json(['success' => false, 'message' => 'Signature tidak valid.'], 403);
             }
         }
@@ -487,6 +522,14 @@ class PaymentController extends Controller
         ]);
 
         $order = Order::where('order_code', $validated['order_code'])->firstOrFail();
+
+        // Only the order owner may force a status sync from the app.
+        if (!ApiAuth::owns($request, (int) $order->user_id)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Pesanan ini bukan milik Anda.',
+            ], 403);
+        }
 
         $midtransServerKey = config('services.midtrans.server_key');
         $isProduction = (bool) config('services.midtrans.is_production', false);

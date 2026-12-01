@@ -75,9 +75,11 @@
                 <label class="block text-sm font-medium text-gray-700 mb-1">
                     Total Seats <span class="text-red-500">*</span>
                 </label>
-                <input type="number" name="total_seats" required min="0" max="999"
+                {{-- Read-only: the value follows the seat layout, editing it here did nothing useful. --}}
+                <input type="number" name="total_seats" required min="0" max="999" readonly
                        value="{{ old('total_seats', $studio->total_seats) }}"
-                       class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                       class="w-full cursor-not-allowed border border-gray-200 bg-gray-100 px-3 py-2 text-sm text-gray-500 focus:outline-none">
+                <p class="mt-1 text-xs text-gray-400">Diisi otomatis dari denah kursi studio.</p>
             </div>
 
             <div class="flex flex-wrap items-center gap-3">

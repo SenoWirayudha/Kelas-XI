@@ -33,6 +33,24 @@
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toTopOf="parent"
                 tools:src="@color/dark_card" />
+
+            <!-- "Selesai" badge, same look as the other status labels -->
+            <TextView
+                android:id="@+id/tv_status"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_margin="8dp"
+                android:background="@drawable/bg_badge_rounded"
+                android:fontFamily="@font/font_family_inter"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="3dp"
+                android:text="Selesai"
+                android:textColor="@android:color/white"
+                android:textSize="9sp"
+                android:textStyle="bold"
+                android:visibility="gone"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
         </androidx.constraintlayout.widget.ConstraintLayout>
 
         <LinearLayout
@@ -125,6 +143,20 @@
                     android:textSize="12sp"
                     android:visibility="gone"
                     tools:text="Dibuka mulai 8 November jam 00.00" />
+
+                <!-- Replaces the price row once the festival is over -->
+                <TextView
+                    android:id="@+id/tv_finished"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:fontFamily="@font/font_family_inter"
+                    android:text="Event telah berakhir"
+                    android:textColor="#A9B6CC"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
 
                 <ImageButton
                     android:id="@+id/btn_chevron"

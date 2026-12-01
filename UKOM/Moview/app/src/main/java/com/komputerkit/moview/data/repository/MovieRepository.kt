@@ -626,7 +626,8 @@ class MovieRepository {
                     cinemaName = dto.nama_bioskop,
                     startPrice = dto.harga_mulai,
                     saleStartsAt = dto.sale_starts_at,
-                    salesOpen = dto.penjualan_dibuka ?: true
+                    salesOpen = dto.penjualan_dibuka ?: true,
+                    isFinished = dto.selesai || dto.status_event == "selesai"
                 )
             } ?: emptyList()
         } catch (e: Exception) {
@@ -662,6 +663,7 @@ class MovieRepository {
                     cinemaAddress = dto.alamat_bioskop,
                     saleStartsAt = dto.sale_starts_at,
                     salesOpen = dto.penjualan_dibuka ?: true,
+                    isFinished = dto.selesai || dto.status_event == "selesai",
                     availableDates = dto.tanggal_sesi,
                     sessions = dto.sessions.map { it.toModel() }
                 )

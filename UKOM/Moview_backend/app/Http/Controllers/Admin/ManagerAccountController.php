@@ -9,6 +9,7 @@ use App\Support\ReturnUrl;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use App\Rules\StrongPassword;
 
 class ManagerAccountController extends Controller
 {
@@ -107,7 +108,7 @@ class ManagerAccountController extends Controller
                 'required', 'email', 'max:255',
                 Rule::unique('users', 'email')->ignore($account?->id),
             ],
-            'password' => [$account ? 'nullable' : 'required', 'string', 'min:6'],
+            'password' => [$account ? 'nullable' : 'required', 'string', new StrongPassword()],
             'cinema_id' => ['required', 'integer', 'exists:cinemas,id'],
         ]);
     }

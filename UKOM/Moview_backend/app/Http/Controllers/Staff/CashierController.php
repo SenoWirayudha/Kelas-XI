@@ -124,8 +124,10 @@ class CashierController extends Controller
     {
         $validated = $request->validate([
             'schedule_id' => 'required|integer|exists:schedules,id',
-            'seats' => 'required|array|min:1',
-            'seats.*' => 'integer|exists:seats,id',
+            'seats' => 'required|array|min:1|max:10',
+            'seats.*' => 'integer|distinct|exists:seats,id',
+        ], [
+            'seats.max' => 'Maksimal 10 kursi per transaksi.',
         ]);
 
         $schedule = Schedule::with(['movie', 'studio.cinema'])->findOrFail($validated['schedule_id']);
@@ -293,11 +295,15 @@ class CashierController extends Controller
     ) {
         $validated = $request->validate([
             'schedule_id' => 'required|integer|exists:schedules,id',
-            'seats' => 'required|array|min:1',
-            'seats.*' => 'integer|exists:seats,id',
+            'seats' => 'required|array|min:1|max:10',
+            'seats.*' => 'integer|distinct|exists:seats,id',
             'buyer_name' => 'nullable|string|max:100',
             'payment_method' => 'required|string|in:cash,qris,card',
             'cash_received' => 'required_if:payment_method,cash|nullable|integer|min:0',
+        ], [
+            'seats.max' => 'Maksimal 10 kursi per transaksi.',
+            'seats.*.distinct' => 'Kursi yang sama tidak boleh dipilih dua kali.',
+            'cash_received.min' => 'Uang tunai tidak boleh minus.',
         ]);
 
         $schedule = Schedule::with(['movie', 'studio'])->findOrFail($validated['schedule_id']);
@@ -356,9 +362,7 @@ class CashierController extends Controller
 
             return response()->json([
                 'success' => false,
-                'message' => $e instanceof HttpExceptionInterface
-                    ? $e->getMessage()
-                    : 'Gagal membuat pembayaran Midtrans. Silakan coba lagi.',
+                'message' => 'Gagal membuat pembayaran Midtrans. Silakan coba lagi.',
             ], $e instanceof HttpExceptionInterface ? $e->getStatusCode() : 502);
         }
 

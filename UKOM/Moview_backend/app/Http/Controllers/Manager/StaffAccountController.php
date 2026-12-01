@@ -8,6 +8,7 @@ use App\Support\ReturnUrl;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use App\Rules\StrongPassword;
 
 class StaffAccountController extends Controller
 {
@@ -107,7 +108,7 @@ class StaffAccountController extends Controller
                 'required', 'email', 'max:255',
                 Rule::unique('users', 'email')->ignore($staff?->id),
             ],
-            'password' => [$staff ? 'nullable' : 'required', 'string', 'min:6'],
+            'password' => [$staff ? 'nullable' : 'required', 'string', new StrongPassword()],
         ]);
     }
 }

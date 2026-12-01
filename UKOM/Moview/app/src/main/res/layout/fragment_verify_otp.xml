@@ -254,6 +254,23 @@
             app:layout_constraintTop_toTopOf="@id/btn_verify"
             tools:visibility="visible" />
 
+        <!-- Turnstile widget for the "kirim ulang kode" request -->
+        <WebView
+            android:id="@+id/web_turnstile"
+            android:layout_width="0dp"
+            android:layout_height="74dp"
+            android:minHeight="70dp"
+            android:layout_marginStart="@dimen/auth_side_margin"
+            android:layout_marginEnd="@dimen/auth_side_margin"
+            android:layout_marginTop="6dp"
+            android:background="@android:color/transparent"
+            android:overScrollMode="never"
+            android:scrollbars="none"
+            android:visibility="gone"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/btn_verify" />
+
         <!-- Resend (cooldown handled in the fragment) -->
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_resend"
@@ -267,9 +284,10 @@
             android:textAllCaps="false"
             android:textColor="@color/accent_blue"
             android:textSize="@dimen/auth_link_text"
+            app:layout_goneMarginTop="4dp"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/btn_verify" />
+            app:layout_constraintTop_toBottomOf="@id/web_turnstile" />
 
     </androidx.constraintlayout.widget.ConstraintLayout>
 

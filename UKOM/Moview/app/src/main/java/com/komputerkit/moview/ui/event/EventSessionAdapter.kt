@@ -173,6 +173,9 @@ class EventSessionAdapter(
             // belum_dibuka / selesai. Anything other than "tersedia" disables buying.
             val available = session.status == STATUS_AVAILABLE
 
+            // Finished sessions are dimmed (label + disabled button below).
+            binding.cardSession.alpha = if (session.status == STATUS_FINISHED) 0.6f else 1f
+
             if (!available) {
                 binding.layoutPriceRow.visibility = View.GONE
                 binding.btnState.visibility = View.VISIBLE
@@ -284,6 +287,8 @@ class EventSessionAdapter(
         const val STATUS_NOT_OPEN = "belum_dibuka"
         /** Online sales closed (10 minutes before show time). */
         const val STATUS_CLOSED = "ditutup"
+        /** Session/festival already over (server clock, WIB). */
+        const val STATUS_FINISHED = "selesai"
 
         /** 180ms matches the app's decelerate selection transitions. */
         private const val SELECT_DURATION = 180L

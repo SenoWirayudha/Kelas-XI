@@ -462,7 +462,9 @@ data class MediaItemDto(
 // Authentication DTOs
 data class LoginRequest(
     val identifier: String,
-    val password: String
+    val password: String,
+    // Cloudflare Turnstile token from the embedded widget page.
+    val turnstile_token: String? = null
 )
 
 data class GoogleLoginRequest(
@@ -472,7 +474,8 @@ data class GoogleLoginRequest(
 )
 
 data class ForgotPasswordRequest(
-    val email: String
+    val email: String,
+    val turnstile_token: String? = null
 )
 
 // Auth hero credits ("Scene from [Title] ([Year])")
@@ -491,7 +494,8 @@ data class HeroCreditDto(
 data class RegisterRequest(
     val username: String,
     val email: String,
-    val password: String
+    val password: String,
+    val turnstile_token: String? = null
 )
 
 // Register step 1 responds with the OTP destination email (no session yet).
@@ -505,7 +509,8 @@ data class VerifyOtpRequest(
 )
 
 data class ResendOtpRequest(
-    val email: String
+    val email: String,
+    val turnstile_token: String? = null
 )
 
 // --- Change password: step 1 emails the code; step 2 sends the new password
@@ -1048,8 +1053,10 @@ data class EventDto(
     val tanggal_selesai: String,
     val nama_bioskop: String?,
     val harga_mulai: Double? = null,
-    /** Server-computed (WIB): coming_soon | berlangsung. */
+    /** Server-computed (WIB): coming_soon | berlangsung | selesai. */
     val status_event: String? = null,
+    /** Server-computed (WIB): the festival is over. */
+    val selesai: Boolean = false,
     val sale_starts_at: String? = null,
     /** Server-computed (WIB): false while the sale window has not opened yet. */
     val penjualan_dibuka: Boolean? = null
@@ -1101,8 +1108,10 @@ data class EventDetailDto(
     val sale_starts_at: String?,
     /** Server-computed (WIB): false while the sale window has not opened yet. */
     val penjualan_dibuka: Boolean? = null,
-    /** Server-computed (WIB): coming_soon | berlangsung. */
+    /** Server-computed (WIB): coming_soon | berlangsung | selesai. */
     val status_event: String? = null,
+    /** Server-computed (WIB): the festival is over. */
+    val selesai: Boolean = false,
     /** Dates (YYYY-MM-DD) that actually have a session. */
     val tanggal_sesi: List<String> = emptyList(),
     val sessions: List<EventSessionDto> = emptyList()

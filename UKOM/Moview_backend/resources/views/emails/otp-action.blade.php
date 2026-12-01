@@ -35,8 +35,16 @@
                     <tr>
                         <td style="padding:12px 32px 0 32px; text-align:center;">
                             <p style="margin:0; color:#9aa5b8; font-size:12px; line-height:1.6;">
-                                Kode berlaku {{ $ttl }} menit dan hanya bisa dipakai sekali (maksimal 3 kali percobaan).<br>
+                                Kode berlaku {{ $ttl }} menit dan hanya bisa dipakai sekali (maksimal {{ \App\Models\EmailOtp::MAX_ATTEMPTS }} kali percobaan).<br>
                                 {{ $footer }}
+                            </p>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td style="padding:14px 32px 0 32px; text-align:center;">
+                            <p style="margin:0; color:#5b6678; font-size:11px; line-height:1.6;">
+                                Permintaan dikirim dari alamat IP <strong style="color:#9aa5b8;">{{ $ipAddress ?? '-' }}</strong>
+                                pada {{ now()->locale('id')->isoFormat('D MMM Y, HH:mm') }} WIB.
                             </p>
                         </td>
                     </tr>

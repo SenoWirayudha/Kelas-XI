@@ -6,6 +6,7 @@ use App\Exceptions\AccountVerificationException;
 use App\Http\Controllers\Controller;
 use App\Models\EmailOtp;
 use App\Models\PasswordResetToken;
+use App\Rules\StrongPassword;
 use App\Services\BrevoMailer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -31,7 +32,10 @@ class AccountController extends Controller
     private const PURPOSE_DELETE_ACCOUNT = EmailOtp::PURPOSE_DELETE_ACCOUNT;
 
     /** Seconds before the same account may request another code. */
-    private const RESEND_COOLDOWN_SECONDS = 45;
+    private const RESEND_COOLDOWN_SECONDS = 60;
+
+    /** Maximum OTP emails sent to one address per purpose, per hour. */
+    private const MAX_SENDS_PER_HOUR = 5;
 
     /**
      * POST /api/v1/change-password/request-otp
@@ -84,6 +88,10 @@ class AccountController extends Controller
             return $limited;
         }
 
+        if (($hourly = $this->hourlyLimitResponse($email, self::PURPOSE_CHANGE_PASSWORD)) !== null) {
+            return $hourly;
+        }
+
         try {
             $sent = $this->issueActionOtp(
                 $email,
@@ -92,7 +100,8 @@ class AccountController extends Controller
                 'Kode Ganti Password — Moview',
                 'Ganti Password',
                 'gunakan kode di bawah ini untuk mengganti password akun Moview-mu.',
-                'Kalau kamu tidak meminta ganti password, abaikan email ini — password kamu tidak berubah.'
+                'Kalau kamu tidak meminta ganti password, abaikan email ini — password kamu tidak berubah.',
+                $request->ip()
             );
 
             if (! $sent) {
@@ -127,14 +136,13 @@ class AccountController extends Controller
         $validator = Validator::make($request->all(), [
             'email' => 'required|email',
             'code' => 'required|string|regex:/^\d{6}$/',
-            'password' => 'required|string|min:6',
+            'password' => ['required', 'string', new StrongPassword()],
         ], [
             'email.required' => 'Email wajib diisi.',
             'email.email' => 'Format email tidak valid.',
             'code.required' => 'Kode OTP wajib diisi.',
             'code.regex' => 'Kode OTP harus 6 digit angka.',
             'password.required' => 'Password baru wajib diisi.',
-            'password.min' => 'Password minimal 6 karakter.',
         ]);
 
         if ($validator->fails()) {
@@ -241,6 +249,10 @@ class AccountController extends Controller
             return $limited;
         }
 
+        if (($hourly = $this->hourlyLimitResponse($email, self::PURPOSE_DELETE_ACCOUNT)) !== null) {
+            return $hourly;
+        }
+
         try {
             $sent = $this->issueActionOtp(
                 $email,
@@ -249,7 +261,8 @@ class AccountController extends Controller
                 'Kode Hapus Akun — Moview',
                 'Hapus Akun',
                 'gunakan kode di bawah ini untuk mengonfirmasi penghapusan akun Moview-mu. Tindakan ini permanen.',
-                'Kalau kamu tidak meminta penghapusan akun, abaikan email ini dan segera ganti password.'
+                'Kalau kamu tidak meminta penghapusan akun, abaikan email ini dan segera ganti password.',
+                $request->ip()
             );
 
             if (! $sent) {
@@ -452,7 +465,8 @@ class AccountController extends Controller
         string $subject,
         string $heading,
         string $intro,
-        string $footer
+        string $footer,
+        ?string $ipAddress = null
     ): bool {
         // Replace only this purpose's pending code (register / other action
         // codes for the same email stay valid).
@@ -474,11 +488,12 @@ class AccountController extends Controller
 
         $username = $user->username ?: 'there';
         $ttl = EmailOtp::TTL_MINUTES;
+        $ipAddress = $ipAddress ?: request()->ip();
 
         $sent = app(BrevoMailer::class)->send(
             $email,
             $subject,
-            view('emails.otp-action', compact('username', 'code', 'ttl', 'heading', 'intro', 'footer'))->render()
+            view('emails.otp-action', compact('username', 'code', 'ttl', 'heading', 'intro', 'footer', 'ipAddress'))->render()
         );
 
         if (! $sent) {
@@ -592,6 +607,27 @@ class AccountController extends Controller
         }
 
         RateLimiter::hit($key, self::RESEND_COOLDOWN_SECONDS);
+
+        return null;
+    }
+
+    /**
+     * Hourly send cap per email + purpose (shared by every OTP request route).
+     */
+    private function hourlyLimitResponse(string $email, string $purpose): ?\Illuminate\Http\JsonResponse
+    {
+        $key = 'otp-hour:' . $purpose . ':' . sha1($email);
+
+        if (RateLimiter::tooManyAttempts($key, self::MAX_SENDS_PER_HOUR)) {
+            $minutes = max(1, (int) ceil(RateLimiter::availableIn($key) / 60));
+
+            return response()->json([
+                'success' => false,
+                'message' => "Terlalu banyak permintaan kode untuk email ini. Coba lagi dalam {$minutes} menit.",
+            ], 429);
+        }
+
+        RateLimiter::hit($key, 3600);
 
         return null;
     }

@@ -477,9 +477,9 @@ class ProfileController extends Controller
     }
 
     /**
-     * Bio keeps only the formatting the app's editor can produce
-     * (bold / italic / underline / links / line breaks). Everything else is
-     * dropped: no scripts, no styles, no event handlers, no javascript: URLs.
+     * Bio keeps only b / i / u and links with an http(s) href. Everything else
+     * is dropped: no scripts, no styles, no event handlers, no other tags or
+     * attributes, no javascript:/data: URLs.
      */
     private function sanitizeBio($bio): ?string
     {
@@ -492,9 +492,17 @@ class ProfileController extends Controller
             return '';
         }
 
-        // Drop whole script/style blocks first, then allow-list the tags the editor can produce.
-        $text = preg_replace('#<(script|style)[^>]*>.*?</>#is', '', $text) ?? $text;
-        $text = strip_tags($text, '<b><strong><i><em><u><a><br>');
+        // Drop whole script/style blocks (their contents must never survive).
+        $text = preg_replace('#<(script|style)\b[^>]*>.*?</\1>#is', '', $text) ?? $text;
+
+        // Line breaks are stored as plain newlines.
+        $text = preg_replace('#<br\s*/?>#i', "\n", $text) ?? $text;
+
+        // Allow-list tags: only b, i, u and a. Anything else is unwrapped.
+        $text = strip_tags($text, '<b><i><u><a>');
+
+        // Formatting tags must not carry attributes.
+        $text = preg_replace('#<(b|i|u)\b[^>]*>#i', '<$1>', $text) ?? $text;
 
         // Drop inline event handlers (onclick, onerror, ...) and any javascript: URL.
         $text = preg_replace('/\son[a-z]+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $text) ?? $text;
@@ -511,7 +519,8 @@ class ProfileController extends Controller
                         return '<a href="' . e($url) . '">';
                     }
                 }
-                return '<a>';
+                // No usable http(s) link: drop the tag, keep the text.
+                return '';
             },
             $text
         ) ?? $text;
@@ -528,14 +537,17 @@ class ProfileController extends Controller
     {
         $text = (string) $bio;
 
-        if (str_contains($text, '&lt;')) {
-            $decoded = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-            if (preg_match('#</?(?:b|strong|i|em|u|a|br)(?=[\s/>])#i', $decoded)) {
-                return $this->sanitizeBio($decoded) ?? '';
-            }
+        if (trim($text) === '') {
+            return '';
         }
 
-        return $text;
+        // Sanitise on every read as well: rows written while the old filter was
+        // too permissive must never reach a client with raw markup.
+        $decoded = str_contains($text, '&lt;')
+            ? html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8')
+            : $text;
+
+        return $this->sanitizeBio($decoded) ?? '';
     }
 
     /** Visible characters of a bio, markup excluded (used for the length limit). */

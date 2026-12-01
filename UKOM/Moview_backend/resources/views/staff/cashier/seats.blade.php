@@ -796,7 +796,7 @@ function cashierSeatPage() {
             const payload = await response.json().catch(() => ({}));
 
             if (!response.ok || !payload.success) {
-                const error = new Error(payload.message || 'Gagal memuat ringkasan pembelian.');
+                const error = new Error(payload.message || 'Terjadi kesalahan, coba lagi.');
                 error.status = response.status;
                 error.payload = payload;
                 throw error;
@@ -870,7 +870,7 @@ function cashierSeatPage() {
                 return;
             }
 
-            this.summaryError = error.message || 'Gagal memuat ringkasan pembelian.';
+            this.summaryError = error.message || 'Terjadi kesalahan, coba lagi.';
         },
 
         async handleUnavailableSeats(payload) {
@@ -1041,7 +1041,7 @@ function cashierSeatPage() {
                             seat_ids: payload.seat_ids || blockedIds,
                         });
                     } else {
-                        this.paymentError = payload.message || 'Pembayaran gagal. Coba lagi.';
+                        this.paymentError = payload.message || 'Terjadi kesalahan, coba lagi.';
                         this.processing = false;
                     }
                     return;
@@ -1063,7 +1063,7 @@ function cashierSeatPage() {
                 this.paymentError = 'Respons pembayaran tidak dikenali.';
             } catch (error) {
                 this.processing = false;
-                this.paymentError = 'Gagal menghubungi server. Coba lagi.';
+                this.paymentError = 'Terjadi kesalahan, coba lagi.';
             }
         },
     };

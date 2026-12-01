@@ -53,7 +53,7 @@
                 <label class="block text-sm font-medium text-gray-700 mb-1">Bioskop <span class="text-red-500">*</span></label>
                 <select name="cinema_id" {{ $isManager ? '' : 'required' }}
                         x-model="cinemaId"
-                        @change="loadStudios()"
+                        @change="onCinemaChanged()"
                         class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
                     <option value="">-- Pilih Bioskop --</option>
                     @foreach($cinemas as $cinema)
@@ -64,19 +64,17 @@
                 </select>
             </div>
 
-            {{-- Studio --}}
+            {{-- Studio: disabled until a cinema is chosen; filled with that cinema's studios --}}
             <div class="mb-5">
                 <label class="block text-sm font-medium text-gray-700 mb-1">Studio <span class="text-red-500">*</span></label>
                 <select name="studio_id" required
+                        x-model="selectedStudioId"
+                        :disabled="!cinemaId || loadingStudios"
+                        :class="(!cinemaId || loadingStudios) ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : ''"
                         class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
-                    <option value="">-- Pilih Studio --</option>
-                    @foreach($studios as $studio)
-                        <option value="{{ $studio->id }}" {{ old('studio_id') == $studio->id ? 'selected' : '' }}>
-                            {{ $studio->cinema->cinema_name ?? '' }} — {{ $studio->studio_name }} ({{ $studio->total_seats }} kursi)
-                        </option>
-                    @endforeach
+                    <option value="" x-text="cinemaId ? '-- Pilih Studio --' : 'Pilih bioskop terlebih dahulu'"></option>
                 </select>
-                <p class="text-xs text-gray-400 mt-1">Pilih bioskop terlebih dahulu untuk memfilter studio.</p>
+                <p class="text-xs text-gray-400 mt-1" x-show="!cinemaId">Pilih bioskop terlebih dahulu untuk memfilter studio.</p>
             </div>
 
             {{-- Tanggal & Jam --}}
@@ -106,7 +104,7 @@
             {{-- Harga dasar (Reguler). Tipe kursi lain menambah nominal di bawah. --}}
             <div class="mb-6">
                 <label class="block text-sm font-medium text-gray-700 mb-1">Harga Dasar (Reguler) (Rp) <span class="text-red-500">*</span></label>
-                <input type="number" name="ticket_price" required min="0" step="500"
+                <input type="number" name="ticket_price" required min="1" max="500000" step="500"
                        x-model.number="basePrice"
                        value="{{ old('ticket_price', 50000) }}"
                        class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
@@ -140,11 +138,16 @@
 
 <script>
 function scheduleForm() {
+    // Effective cinema: managers always use their own (the select is hidden).
+    const lockedCinemaId = @json($lockedCinemaId);
     return {
-        cinemaId: '{{ old('cinema_id', '') }}',
+        cinemaId: lockedCinemaId != null
+            ? String(lockedCinemaId)
+            : '{{ old('cinema_id', '') }}',
         basePrice: {{ (int) old('ticket_price', 50000) }},
         studios: [],
         selectedStudioId: '{{ old('studio_id', '') }}',
+        loadingStudios: false,
         get selectedStudio() {
             return this.studios.find(s => String(s.id) === String(this.selectedStudioId)) || null;
         },
@@ -177,26 +180,62 @@ function scheduleForm() {
                 .join(' \u00b7 ');
         },
         init() {
-            if (this.cinemaId) this.loadStudios();
+            if (this.cinemaId) {
+                this.loadStudios('{{ old('studio_id', '') }}');
+            } else {
+                this.resetStudios();
+            }
         },
-        loadStudios() {
-            if (!this.cinemaId) return;
+        /** Cinema switched: drop the studio and everything derived from it. */
+        onCinemaChanged() {
+            this.resetStudios();
+            if (this.cinemaId) this.loadStudios(null);
+        },
+        resetStudios() {
+            this.studios = [];
+            this.selectedStudioId = '';
             const select = document.querySelector('select[name="studio_id"]');
-            const oldVal = '{{ old('studio_id', '') }}';
+            if (!select) return;
+            while (select.options.length > 1) select.remove(1);
+            select.options[0].textContent = this.cinemaId
+                ? '-- Pilih Studio --'
+                : 'Pilih bioskop terlebih dahulu';
+            select.value = '';
+        },
+        loadStudios(preselect) {
+            const select = document.querySelector('select[name="studio_id"]');
+            if (!select) return;
+
+            if (!this.cinemaId) {
+                this.resetStudios();
+                return;
+            }
+
+            this.loadingStudios = true;
             fetch(`/{{ $panelPrefix }}/cinemas/${this.cinemaId}/studios`)
                 .then(r => r.json())
                 .then(studios => {
-                    select.innerHTML = '<option value="">-- Pilih Studio --</option>';
-                    this.studios = studios;
-                    studios.forEach(s => {
+                    this.studios = Array.isArray(studios) ? studios : [];
+                    while (select.options.length > 1) select.remove(1);
+                    select.options[0].textContent = '-- Pilih Studio --';
+                    this.studios.forEach(s => {
                         const opt = document.createElement('option');
                         opt.value = s.id;
                         opt.textContent = `${s.studio_name} (${s.total_seats} kursi)`;
-                        if (String(s.id) === String(oldVal)) opt.selected = true;
                         select.appendChild(opt);
                     });
-                    select.addEventListener('change', () => { this.selectedStudioId = select.value; });
-                    this.selectedStudioId = select.value;
+
+                    const wanted = preselect == null ? '' : String(preselect);
+                    this.selectedStudioId = this.studios.some(s => String(s.id) === wanted)
+                        ? wanted
+                        : '';
+                })
+                .catch(() => {
+                    this.studios = [];
+                    this.selectedStudioId = '';
+                })
+                .finally(() => {
+                    this.loadingStudios = false;
                 });
         }
     }
