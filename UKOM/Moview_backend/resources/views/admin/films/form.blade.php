@@ -11,16 +11,255 @@
 @endphp
 <div class="max-w-6xl">
     <!-- Back Button & Status Badge -->
-    <div class="mb-6 flex items-center justify-between">
+    <div class="mb-6 flex items-center justify-between gap-3">
         <a href="{{ $backUrl }}" data-no-history class="text-blue-600 hover:text-blue-800 flex items-center">
             <i class="fas fa-arrow-left mr-2"></i>
             Back to Films
         </a>
         @if(isset($film))
-            <span class="inline-flex items-center px-3 py-1 rounded-lg text-sm font-medium {{ $film->status === 'published' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800' }}">
-                <i class="fas {{ $film->status === 'published' ? 'fa-circle-check' : 'fa-file' }} mr-2"></i>
-                {{ $film->status === 'published' ? 'Published' : 'Draft' }}
-            </span>
+            <div class="flex flex-wrap items-center justify-end gap-3">
+                <div x-data="tmdbSyncModal({ tmdbId: {{ (int) ($film->tmdb_id ?? 0) }}, movieId: {{ (int) $film->id }}, filmTitle: {{ json_encode($film->title) }} })">
+                    <div class="flex flex-wrap items-center justify-end gap-3">
+                        <label class="inline-flex cursor-pointer select-none items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2"
+                               title="Aktif: sinkron sekalian menambah poster & backdrop TMDB. Nonaktif: hanya data teks/cast/crew/rilis.">
+                            <button type="button"
+                                    role="switch"
+                                    @click="includeMedia = !includeMedia"
+                                    :aria-checked="includeMedia ? 'true' : 'false'"
+                                    :class="includeMedia ? 'bg-purple-600' : 'bg-gray-300'"
+                                    class="relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors">
+                                <span :class="includeMedia ? 'translate-x-4' : 'translate-x-0.5'"
+                                      class="inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform"></span>
+                            </button>
+                            <span class="text-xs font-medium text-gray-700">Poster &amp; backdrop</span>
+                        </label>
+
+                        <button type="button"
+                                id="btnSinkronTmdb"
+                                @click="handleButtonClick()"
+                                :disabled="saving"
+                                class="inline-flex items-center rounded-lg bg-purple-600 px-4 py-2 text-sm font-medium text-white hover:bg-purple-700 disabled:cursor-not-allowed disabled:opacity-60">
+                            <i class="fas fa-sync-alt mr-2" :class="saving ? 'fa-spin' : ''"></i>
+                            <span x-text="saving ? 'Menyinkronkan...' : 'Sinkron TMDB'"></span>
+                        </button>
+                    </div>
+
+                    <!-- Sync TMDB Modal -->
+                    <div x-show="open" x-cloak class="fixed inset-0 z-[130] flex items-center justify-center p-4">
+                        <div class="absolute inset-0 bg-black bg-opacity-50" @click="closeModal()"></div>
+                        <div class="relative flex max-h-[92vh] w-full max-w-4xl flex-col rounded-lg bg-white shadow-xl">
+                            <div class="flex items-start justify-between border-b border-gray-200 px-6 py-4">
+                                <div>
+                                    <h3 class="text-lg font-semibold text-gray-900">
+                                        <i class="fas fa-sync-alt mr-2 text-purple-600"></i>Sinkron TMDB
+                                    </h3>
+                                    <p class="mt-1 text-sm text-gray-500">
+                                        Hanya mengisi field yang masih kosong. Data yang sudah ada tidak ditimpa.
+                                    </p>
+                                </div>
+                                <div class="flex items-center gap-3">
+                                    <img src="{{ asset('images/tmdb-logo.svg') }}" alt="TMDB" class="h-4 w-auto">
+                                    <button type="button" @click="closeModal()" class="text-gray-400 hover:text-gray-600" :disabled="saving">
+                                        <i class="fas fa-times text-xl"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="flex-1 overflow-y-auto px-6 py-5">
+                                <div x-show="error" class="mb-4 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">
+                                    <i class="fas fa-exclamation-circle mr-1"></i>
+                                    <span x-text="error"></span>
+                                </div>
+
+                                <div class="mb-4 flex items-center justify-between gap-3 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3">
+                                    <div>
+                                        <p class="text-sm font-medium text-gray-800">Sinkronkan poster &amp; backdrop</p>
+                                        <p class="text-xs text-gray-500">Jika nonaktif, media film tidak ditambah atau diubah saat sinkron.</p>
+                                    </div>
+                                    <button type="button"
+                                            role="switch"
+                                            @click="includeMedia = !includeMedia"
+                                            :aria-checked="includeMedia ? 'true' : 'false'"
+                                            :class="includeMedia ? 'bg-purple-600' : 'bg-gray-300'"
+                                            class="relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors">
+                                        <span :class="includeMedia ? 'translate-x-4' : 'translate-x-0.5'"
+                                              class="inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform"></span>
+                                    </button>
+                                </div>
+
+                                <div x-show="tmdbId" class="mb-4 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">
+                                    Film ini sudah tertaut ke TMDB ID <strong x-text="tmdbId"></strong>. Sinkron akan memakai film tersebut.
+                                </div>
+
+                                <!-- Search step (only when film has no tmdb_id) -->
+                                <div x-show="step === 'search'">
+                                    <div x-show="!tmdbId" class="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                                        <i class="fas fa-info-circle mr-1"></i>
+                                        Film ini belum punya TMDB ID. Cari dan pilih film yang cocok terlebih dahulu.
+                                    </div>
+                                    <div class="flex flex-col gap-2 sm:flex-row">
+                                        <div class="relative flex-1">
+                                            <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+                                            <input type="text"
+                                                   x-model="query"
+                                                   @keydown.enter.prevent="search(1)"
+                                                   placeholder="Ketik judul film di TMDB..."
+                                                   class="w-full rounded-lg border border-gray-300 py-2 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500">
+                                        </div>
+                                        <button type="button"
+                                                @click="search(1)"
+                                                :disabled="searching || !query.trim()"
+                                                class="inline-flex items-center justify-center rounded-lg bg-purple-600 px-5 py-2 text-sm font-medium text-white hover:bg-purple-700 disabled:cursor-not-allowed disabled:opacity-50">
+                                            <i class="fas fa-search mr-2"></i>
+                                            <span x-text="searching ? 'Mencari...' : 'Cari'"></span>
+                                        </button>
+                                    </div>
+
+                                    <div x-show="searching" class="py-6 text-center text-sm text-gray-500">
+                                        <i class="fas fa-spinner fa-spin mr-1"></i>Mencari film di TMDB...
+                                    </div>
+                                    <div x-show="!searching && searched && results.length === 0" class="py-6 text-center text-sm text-gray-500">
+                                        Film tidak ditemukan. Coba kata kunci lain.
+                                    </div>
+
+                                    <div class="mt-4 space-y-2">
+                                        <template x-for="item in results" :key="item.tmdb_id">
+                                            <div class="flex gap-4 rounded-lg border border-gray-200 p-3 hover:border-purple-300 hover:bg-purple-50/30">
+                                                <div class="h-24 w-16 flex-shrink-0 overflow-hidden rounded bg-gray-100">
+                                                    <template x-if="item.poster_url">
+                                                        <img :src="item.poster_url" :alt="item.title" class="h-full w-full object-cover">
+                                                    </template>
+                                                    <template x-if="!item.poster_url">
+                                                        <div class="flex h-full w-full items-center justify-center text-gray-300"><i class="fas fa-film"></i></div>
+                                                    </template>
+                                                </div>
+                                                <div class="min-w-0 flex-1">
+                                                    <div class="flex flex-wrap items-center gap-2">
+                                                        <p class="font-semibold text-gray-900" x-text="item.title"></p>
+                                                        <span class="text-xs text-gray-500" x-text="item.release_year || 'Tahun tidak diketahui'"></span>
+                                                        <span x-show="item.already_imported" class="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700">Sudah tertaut ke film lain</span>
+                                                    </div>
+                                                    <p class="mt-1 line-clamp-2 text-xs text-gray-600" x-text="item.overview || 'Tidak ada sinopsis.'"></p>
+                                                    <p x-show="item.already_imported" class="mt-1 text-xs text-amber-700" x-text="'Film lokal: ' + (item.local_title || '-')"></p>
+                                                </div>
+                                                <div class="flex flex-shrink-0 items-center">
+                                                    <button type="button"
+                                                            @click="selectResult(item)"
+                                                            :disabled="item.already_imported || loadingPreview"
+                                                            class="inline-flex items-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-300">
+                                                        <i class="fas fa-check mr-2"></i>
+                                                        <span x-text="loadingPreview ? 'Memuat...' : 'Pilih'"></span>
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </template>
+                                    </div>
+
+                                    <div x-show="totalPages > 1" class="mt-4 flex items-center justify-between text-sm text-gray-600">
+                                        <button type="button" @click="search(page - 1)" :disabled="page <= 1 || searching" class="rounded border border-gray-300 px-3 py-1.5 disabled:opacity-40">Sebelumnya</button>
+                                        <span>Halaman <span x-text="page"></span> dari <span x-text="totalPages"></span></span>
+                                        <button type="button" @click="search(page + 1)" :disabled="page >= totalPages || searching" class="rounded border border-gray-300 px-3 py-1.5 disabled:opacity-40">Berikutnya</button>
+                                    </div>
+                                </div>
+
+                                <!-- Preview / confirm step -->
+                                <div x-show="step === 'preview'">
+                                    <div x-show="loadingPreview" class="py-8 text-center text-sm text-gray-500">
+                                        <i class="fas fa-spinner fa-spin mr-1"></i>Memuat data TMDB...
+                                    </div>
+                                    <template x-if="preview && !loadingPreview">
+                                        <div class="space-y-4">
+                                            <div class="flex gap-4">
+                                                <div class="h-36 w-24 flex-shrink-0 overflow-hidden rounded-lg bg-gray-100">
+                                                    <template x-if="preview.poster_url">
+                                                        <img :src="preview.poster_url" :alt="preview.title" class="h-full w-full object-cover">
+                                                    </template>
+                                                    <template x-if="!preview.poster_url">
+                                                        <div class="flex h-full w-full items-center justify-center text-gray-300"><i class="fas fa-film text-2xl"></i></div>
+                                                    </template>
+                                                </div>
+                                                <div class="min-w-0 flex-1 space-y-1">
+                                                    <h4 class="text-lg font-bold text-gray-900" x-text="preview.title"></h4>
+                                                    <p x-show="preview.original_title && preview.original_title !== preview.title" class="text-sm text-gray-500" x-text="preview.original_title"></p>
+                                                    <p class="text-sm text-gray-600">
+                                                        <span x-text="preview.release_year || '-'"></span> ·
+                                                        <span x-text="preview.runtime ? preview.runtime + ' menit' : '-'"></span>
+                                                    </p>
+                                                    <p class="text-sm text-gray-600"><span class="font-medium">Genre:</span> <span x-text="(preview.genres || []).join(', ') || '-'"></span></p>
+                                                    <p class="text-sm text-gray-600"><span class="font-medium">Sutradara:</span> <span x-text="(preview.directors || []).map(d => d.name).join(', ') || '-'"></span></p>
+                                                    <p class="text-sm text-gray-600"><span class="font-medium">Cast:</span> <span x-text="(preview.cast || []).slice(0, 8).map(c => c.name).join(', ') || '-'"></span></p>
+                                                    <p class="text-sm text-gray-600"><span class="font-medium">Media TMDB:</span> <span x-text="(preview.poster_count || 0) + ' poster, ' + (preview.backdrop_count || 0) + ' backdrop'"></span></p>
+                                                </div>
+                                            </div>
+                                            <div>
+                                                <p class="mb-1 text-sm font-medium text-gray-700">Sinopsis</p>
+                                                <p class="text-sm leading-relaxed text-gray-600" x-text="preview.overview || 'Tidak ada sinopsis.'"></p>
+                                            </div>
+                                            <div>
+                                                <p class="mb-2 text-sm font-semibold text-gray-800">Track Rilis</p>
+                                                <div class="max-h-48 overflow-y-auto rounded-lg border border-gray-200">
+                                                    <table class="min-w-full divide-y divide-gray-200 text-sm">
+                                                        <thead class="bg-gray-50">
+                                                            <tr>
+                                                                <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">Tipe</th>
+                                                                <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">Negara</th>
+                                                                <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">Nama</th>
+                                                                <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">Tanggal</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody class="divide-y divide-gray-100 bg-white">
+                                                            <template x-for="(rel, ri) in (preview.release_track || [])" :key="ri">
+                                                                <tr>
+                                                                    <td class="px-3 py-2 capitalize" x-text="rel.type"></td>
+                                                                    <td class="px-3 py-2" x-text="rel.country_code"></td>
+                                                                    <td class="px-3 py-2" x-text="rel.name || '-'"></td>
+                                                                    <td class="px-3 py-2" x-text="rel.release_date"></td>
+                                                                </tr>
+                                                            </template>
+                                                            <tr x-show="!(preview.release_track || []).length">
+                                                                <td colspan="4" class="px-3 py-4 text-center text-gray-400">Tidak ada track rilis untuk tipe yang didukung.</td>
+                                                            </tr>
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            </div>
+                                            <div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                                                <i class="fas fa-info-circle mr-1"></i>
+                                                Hanya field yang kosong (judul asli, durasi, sinopsis, trailer, genre, sutradara, cast, poster, backdrop, track rilis) yang akan diisi. Klasifikasi usia dan service tidak disentuh.
+                                            </div>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+
+                            <div class="flex items-center justify-between gap-3 border-t border-gray-200 px-6 py-4">
+                                <button type="button"
+                                        x-show="step === 'preview' && !tmdbId"
+                                        @click="backToSearch()"
+                                        :disabled="saving"
+                                        class="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+                                    <i class="fas fa-arrow-left mr-2"></i>Pilih Film Lain
+                                </button>
+                                <div class="ml-auto flex gap-3">
+                                    <button type="button" @click="closeModal()" :disabled="saving" class="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50">Batal</button>
+                                    <button type="button"
+                                            x-show="step === 'preview'"
+                                            @click="sync()"
+                                            :disabled="saving || loadingPreview || !preview"
+                                            class="inline-flex items-center rounded-lg bg-purple-600 px-5 py-2 text-sm font-medium text-white hover:bg-purple-700 disabled:cursor-not-allowed disabled:opacity-50">
+                                        <i class="fas fa-sync-alt mr-2"></i>
+                                        <span x-text="saving ? 'Menyinkronkan...' : 'Sinkronkan Sekarang'"></span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <span class="inline-flex items-center px-3 py-1 rounded-lg text-sm font-medium {{ $film->status === 'published' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800' }}">
+                    <i class="fas {{ $film->status === 'published' ? 'fa-circle-check' : 'fa-file' }} mr-2"></i>
+                    {{ $film->status === 'published' ? 'Published' : 'Draft' }}
+                </span>
+            </div>
         @endif
     </div>
 
@@ -1060,3 +1299,182 @@ function symmetricFilmsManager(cfg) {
 }
 </script>
 @endsection
+
+@push('scripts')
+<script>
+window.tmdbSyncModal = function (cfg) {
+    const routes = {
+        search: @json(route('admin.films.tmdb.search')),
+        preview: @json(url('/admin/films/tmdb/preview')),
+        sync: @json(route('admin.films.tmdb.sync', ['id' => '__ID__'])),
+    };
+    const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || '';
+    const readJson = async (resp) => {
+        try { return await resp.json(); } catch (e) { return { success: false, message: 'Respons server tidak valid.' }; }
+    };
+
+    return {
+        tmdbId: Number(cfg.tmdbId || 0),
+        movieId: Number(cfg.movieId || 0),
+        filmTitle: String(cfg.filmTitle || ''),
+        open: false,
+        step: 'search',
+        query: '',
+        results: [],
+        searched: false,
+        searching: false,
+        page: 1,
+        totalPages: 1,
+        loadingPreview: false,
+        preview: null,
+        selectedTmdbId: 0,
+        includeMedia: true,
+        saving: false,
+        error: '',
+
+        handleButtonClick() {
+            if (this.saving) return;
+
+            // Already linked to TMDB: sync directly, no search step.
+            if (this.tmdbId > 0) {
+                this.open = false;
+                this.selectedTmdbId = this.tmdbId;
+                this.sync();
+                return;
+            }
+
+            this.openModal();
+        },
+        openModal() {
+            this.reset();
+            this.open = true;
+            if (this.tmdbId > 0) {
+                this.selectedTmdbId = this.tmdbId;
+                this.loadPreview(this.tmdbId);
+                return;
+            }
+
+            // Prefill with the film being edited and run the search immediately.
+            this.query = this.filmTitle || '';
+            if (this.query.trim()) {
+                this.search(1);
+            }
+        },
+        closeModal() {
+            if (this.saving) return;
+            this.open = false;
+        },
+        reset() {
+            this.step = this.tmdbId > 0 ? 'preview' : 'search';
+            this.query = '';
+            this.results = [];
+            this.searched = false;
+            this.searching = false;
+            this.page = 1;
+            this.totalPages = 1;
+            this.loadingPreview = false;
+            this.preview = null;
+            this.selectedTmdbId = this.tmdbId > 0 ? this.tmdbId : 0;
+            this.saving = false;
+            this.error = '';
+        },
+        backToSearch() {
+            if (this.saving) return;
+            this.step = 'search';
+            this.preview = null;
+            this.selectedTmdbId = 0;
+            this.error = '';
+        },
+        async search(page) {
+            const q = (this.query || '').trim();
+            if (!q || this.searching) return;
+            const requestedPage = Math.max(1, parseInt(page, 10) || 1);
+            this.searching = true;
+            this.error = '';
+            try {
+                const params = new URLSearchParams({ query: q, page: String(requestedPage) });
+                const resp = await fetch(routes.search + '?' + params.toString(), {
+                    headers: { 'Accept': 'application/json' }
+                });
+                const data = await readJson(resp);
+                if (!resp.ok || !data.success) {
+                    throw new Error(data.message || 'Pencarian TMDB gagal.');
+                }
+                this.results = data.results || [];
+                this.page = data.page || requestedPage;
+                this.totalPages = data.total_pages || 1;
+                this.searched = true;
+            } catch (e) {
+                this.results = [];
+                this.searched = true;
+                this.error = e.message || 'Terjadi kesalahan saat mencari film di TMDB.';
+            } finally {
+                this.searching = false;
+            }
+        },
+        async selectResult(item) {
+            if (!item || item.already_imported || this.loadingPreview) return;
+            this.error = '';
+            this.selectedTmdbId = item.tmdb_id;
+            await this.loadPreview(item.tmdb_id);
+        },
+        async loadPreview(tmdbId) {
+            if (!tmdbId || this.loadingPreview) return;
+            this.loadingPreview = true;
+            this.step = 'preview';
+            this.error = '';
+            try {
+                const resp = await fetch(routes.preview + '/' + tmdbId, {
+                    headers: { 'Accept': 'application/json' }
+                });
+                const data = await readJson(resp);
+                if (!resp.ok || !data.success) {
+                    throw new Error(data.message || 'Gagal memuat data film dari TMDB.');
+                }
+                this.preview = data.movie;
+                this.selectedTmdbId = data.movie.tmdb_id || tmdbId;
+            } catch (e) {
+                this.preview = null;
+                this.error = e.message || 'Gagal memuat data film dari TMDB.';
+            } finally {
+                this.loadingPreview = false;
+            }
+        },
+        async sync() {
+            if (this.saving || !this.selectedTmdbId) return;
+            this.saving = true;
+            this.error = '';
+            try {
+                const url = routes.sync.replace('__ID__', String(this.movieId));
+                const resp = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': csrf()
+                    },
+                    body: JSON.stringify({ tmdb_id: this.selectedTmdbId, include_media: this.includeMedia })
+                });
+                const data = await readJson(resp);
+                if (!resp.ok || !data.success) {
+                    throw new Error(data.message || 'Sinkron TMDB gagal.');
+                }
+                if (data.redirect) {
+                    window.location.href = data.redirect;
+                    return;
+                }
+                window.location.reload();
+            } catch (e) {
+                const message = e.message || 'Sinkron TMDB gagal.';
+                if (this.open) {
+                    this.error = message;
+                } else if (window.showToast) {
+                    window.showToast(message, 'error');
+                }
+                this.saving = false;
+            }
+        },
+    };
+};
+</script>
+@endpush

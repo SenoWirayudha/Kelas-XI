@@ -112,7 +112,7 @@ class ServiceController extends Controller
             'id' => $service->id,
             'name' => $service->name,
             'type' => $service->type,
-            'logo_url' => $service->logo_path ? url('storage/' . $service->logo_path) : null,
+            'logo_url' => $service->logo_path ? \App\Support\MediaPath::url($service->logo_path) : null,
         ];
     }
 }

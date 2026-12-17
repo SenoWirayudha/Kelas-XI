@@ -92,7 +92,7 @@ class MovieApiController extends Controller
             'id' => $movie->id,
             'title' => $movie->title,
             'original_title' => $movie->original_title,
-            'poster' => $movie->default_poster_path ? url('storage/' . $movie->default_poster_path) : null,
+            'poster' => $movie->default_poster_path ? \App\Support\MediaPath::url($movie->default_poster_path) : null,
             'year' => (int) $movie->release_year,
             'age_rating' => $movie->age_rating,
             'lsf_rating' => $movie->lsf_rating,
@@ -543,7 +543,7 @@ class MovieApiController extends Controller
                 return null;
             }
 
-            return str_starts_with($path, 'http') ? $path : url('storage/' . $path);
+            return str_starts_with($path, 'http') ? $path : \App\Support\MediaPath::url($path);
         };
 
         return [
@@ -795,7 +795,7 @@ class MovieApiController extends Controller
                     'id' => $service->id,
                     'type' => 'streaming',
                     'name' => $service->name,
-                    'logo_url' => $service->logo_path ? url('storage/' . $service->logo_path) : null,
+                    'logo_url' => $service->logo_path ? \App\Support\MediaPath::url($service->logo_path) : null,
                     'availabilities' => $availabilities,
                     'availability_type' => $first['availability_type'],
                     'release_date' => $first['available_from'],
@@ -814,7 +814,7 @@ class MovieApiController extends Controller
                     'id' => $ms->service->id,
                     'type' => 'theatrical',
                     'name' => $ms->service->name,
-                    'logo_url' => $ms->service->logo_path ? url('storage/' . $ms->service->logo_path) : null,
+                    'logo_url' => $ms->service->logo_path ? \App\Support\MediaPath::url($ms->service->logo_path) : null,
                     'release_date' => $ms->release_date,
                     'is_coming_soon' => (bool) $ms->is_coming_soon,
                 ];
@@ -831,34 +831,36 @@ class MovieApiController extends Controller
                 'rating' => $movie->age_rating ?? 'Not Rated',
                 'lsf_rating' => $movie->lsf_rating,
                 'synopsis' => $movie->synopsis ?? 'No synopsis available.',
-                'poster_path' => $movie->default_poster_path ? url('storage/' . $movie->default_poster_path) : null,
-                'backdrop_path' => $movie->default_backdrop_path ? url('storage/' . $movie->default_backdrop_path) : null,
+                'poster_path' => $movie->default_poster_path ? \App\Support\MediaPath::url($movie->default_poster_path) : null,
+                'backdrop_path' => $movie->default_backdrop_path ? \App\Support\MediaPath::url($movie->default_backdrop_path) : null,
                 'trailer_url' => $movie->trailer_url,
                 'genres' => $movie->genres->pluck('name'),
                 'themes' => $movie->movieThemes->map(fn($mt) => $mt->theme->name)->toArray(),
                 'directors' => $directors->map(function ($mp) {
                     return [
-                        'id' => $mp->person->id ?? null,
+                        'id' => $mp->person->id ?? 0,
                         'name' => $mp->person->full_name ?? 'Unknown',
-                        'photo_url' => $mp->person->photo_path ? url('storage/' . $mp->person->photo_path) : null,
+                        'photo_url' => $mp->person->photo_path ? \App\Support\MediaPath::url($mp->person->photo_path) : null,
                     ];
                 })->values(),
                 'cast' => $cast->map(function ($mp) {
                     return [
-                        'id' => $mp->person->id ?? null,
+                        'id' => $mp->person->id ?? 0,
                         'name' => $mp->person->full_name ?? 'Unknown',
-                        'character' => $mp->character_name,
-                        'photo_url' => $mp->person->photo_path ? url('storage/' . $mp->person->photo_path) : null,
+                        // Android CastDto.character is non-nullable; TMDB can
+                        // legitimately leave a cast member's character empty.
+                        'character' => (string) ($mp->character_name ?? ''),
+                        'photo_url' => $mp->person->photo_path ? \App\Support\MediaPath::url($mp->person->photo_path) : null,
                     ];
                 })->values(),
                 'crew' => $crew->map(function ($jobGroup, $jobTitle) {
                     return [
-                        'job' => $jobTitle,
+                        'job' => (string) ($jobTitle ?? 'Crew'),
                         'people' => $jobGroup->map(function ($mp) {
                             return [
-                                'id' => $mp->person->id ?? null,
+                                'id' => $mp->person->id ?? 0,
                                 'name' => $mp->person->full_name ?? 'Unknown',
-                                'photo_url' => $mp->person->photo_path ? url('storage/' . $mp->person->photo_path) : null,
+                                'photo_url' => $mp->person->photo_path ? \App\Support\MediaPath::url($mp->person->photo_path) : null,
                             ];
                         })->values(),
                     ];
@@ -910,8 +912,8 @@ class MovieApiController extends Controller
                         'title' => $rm->title,
                         'original_title' => $rm->original_title,
                         'year' => $rm->release_year,
-                        'poster_path' => $rm->default_poster_path ? url('storage/' . $rm->default_poster_path) : null,
-                        'backdrop_path' => $rm->default_backdrop_path ? url('storage/' . $rm->default_backdrop_path) : null,
+                        'poster_path' => $rm->default_poster_path ? \App\Support\MediaPath::url($rm->default_poster_path) : null,
+                        'backdrop_path' => $rm->default_backdrop_path ? \App\Support\MediaPath::url($rm->default_backdrop_path) : null,
                     ];
                 })->values(),
                 'similar_movies' => $movie->getSimilarMoviesOrdered()->map(function ($sm) {
@@ -920,8 +922,8 @@ class MovieApiController extends Controller
                         'title' => $sm->title,
                         'original_title' => $sm->original_title,
                         'year' => $sm->release_year,
-                        'poster_path' => $sm->default_poster_path ? url('storage/' . $sm->default_poster_path) : null,
-                        'backdrop_path' => $sm->default_backdrop_path ? url('storage/' . $sm->default_backdrop_path) : null,
+                        'poster_path' => $sm->default_poster_path ? \App\Support\MediaPath::url($sm->default_poster_path) : null,
+                        'backdrop_path' => $sm->default_backdrop_path ? \App\Support\MediaPath::url($sm->default_backdrop_path) : null,
                     ];
                 })->values(),
             ]
@@ -1192,7 +1194,7 @@ class MovieApiController extends Controller
                 if (!empty($item->profile_photo)) {
                     $profilePhoto = str_starts_with($item->profile_photo, 'http')
                         ? $item->profile_photo
-                        : url('storage/' . $item->profile_photo);
+                        : \App\Support\MediaPath::url($item->profile_photo);
                 }
 
                 return [
@@ -1261,7 +1263,7 @@ class MovieApiController extends Controller
                 if (!empty($item->profile_photo)) {
                     $profilePhoto = str_starts_with($item->profile_photo, 'http')
                         ? $item->profile_photo
-                        : url('storage/' . $item->profile_photo);
+                        : \App\Support\MediaPath::url($item->profile_photo);
                 }
 
                 return [
@@ -1310,7 +1312,7 @@ class MovieApiController extends Controller
                         'id' => $mp->person->id,
                         'name' => $mp->person->name,
                         'character' => $mp->character_name,
-                        'photo' => $mp->person->photo ? url('storage/' . $mp->person->photo) : null,
+                        'photo' => $mp->person->photo ? \App\Support\MediaPath::url($mp->person->photo) : null,
                     ];
                 }),
                 'crew' => $crew->map(function ($mp) {
@@ -1318,7 +1320,7 @@ class MovieApiController extends Controller
                         'id' => $mp->person->id,
                         'name' => $mp->person->name,
                         'role' => ucfirst($mp->role),
-                        'photo' => $mp->person->photo ? url('storage/' . $mp->person->photo) : null,
+                        'photo' => $mp->person->photo ? \App\Support\MediaPath::url($mp->person->photo) : null,
                     ];
                 }),
             ]
@@ -1409,7 +1411,7 @@ class MovieApiController extends Controller
                     'name' => $person->full_name,
                     'role' => $person->primary_role ?? 'Actor',
                     'known_for' => '', // Will be loaded on person detail page
-                    'avatar_url' => $person->photo_path ? url('storage/' . $person->photo_path) : null,
+                    'avatar_url' => $person->photo_path ? \App\Support\MediaPath::url($person->photo_path) : null,
                 ];
             });
         }
@@ -1463,7 +1465,7 @@ class MovieApiController extends Controller
                     'id' => $user->id,
                     'username' => $user->username,
                     'full_name' => $user->display_name ?? $user->username,
-                    'avatar_url' => $user->profile_photo ? url('storage/' . $user->profile_photo) : null,
+                    'avatar_url' => $user->profile_photo ? \App\Support\MediaPath::url($user->profile_photo) : null,
                     'films_count' => $filmsCount,
                     'reviews_count' => $reviewsCount,
                 ];
@@ -1795,7 +1797,7 @@ class MovieApiController extends Controller
             'id' => $movie->id,
             'title' => $movie->title,
             'original_title' => $movie->original_title,
-            'poster' => $movie->default_poster_path ? url('storage/' . $movie->default_poster_path) : null,
+            'poster' => $movie->default_poster_path ? \App\Support\MediaPath::url($movie->default_poster_path) : null,
             'year' => (int) $movie->release_year,
             'age_rating' => $movie->age_rating,
             'lsf_rating' => $movie->lsf_rating,
@@ -1860,8 +1862,8 @@ class MovieApiController extends Controller
             'duration' => $movie->duration . 'm',
             'rating' => $movie->age_rating,
             'lsf_rating' => $movie->lsf_rating,
-            'poster_path' => $movie->default_poster_path ? url('storage/' . $movie->default_poster_path) : null,
-            'backdrop_path' => $movie->default_backdrop_path ? url('storage/' . $movie->default_backdrop_path) : null,
+            'poster_path' => $movie->default_poster_path ? \App\Support\MediaPath::url($movie->default_poster_path) : null,
+            'backdrop_path' => $movie->default_backdrop_path ? \App\Support\MediaPath::url($movie->default_backdrop_path) : null,
             'genres' => $movie->genres->pluck('name'),
             'average_rating' => round($averageRating, 1),
             'watched_count' => $watchedCount,
@@ -1908,7 +1910,7 @@ class MovieApiController extends Controller
                     'id' => $mp->movie->id,
                     'title' => $mp->movie->title,
                     'year' => $mp->movie->release_year,
-                    'poster_path' => $mp->movie->default_poster_path ? url('storage/' . $mp->movie->default_poster_path) : null,
+                    'poster_path' => $mp->movie->default_poster_path ? \App\Support\MediaPath::url($mp->movie->default_poster_path) : null,
                     'character' => $mp->role_type === 'cast' ? $mp->character_name : null,
                 ];
             })->values();
@@ -1919,7 +1921,7 @@ class MovieApiController extends Controller
             'data' => [
                 'id' => $person->id,
                 'name' => $person->full_name,
-                'photo_url' => $person->photo_path ? url('storage/' . $person->photo_path) : null,
+                'photo_url' => $person->photo_path ? \App\Support\MediaPath::url($person->photo_path) : null,
                 'bio' => $person->bio,
                 'date_of_birth' => $person->date_of_birth,
                 'nationality' => $person->nationality,
@@ -1944,8 +1946,8 @@ class MovieApiController extends Controller
             'duration' => $movie->duration . 'm',
             'rating' => $movie->age_rating,
             'lsf_rating' => $movie->lsf_rating,
-            'poster_path' => $movie->default_poster_path ? url('storage/' . $movie->default_poster_path) : null,
-            'backdrop_path' => $movie->default_backdrop_path ? url('storage/' . $movie->default_backdrop_path) : null,
+            'poster_path' => $movie->default_poster_path ? \App\Support\MediaPath::url($movie->default_poster_path) : null,
+            'backdrop_path' => $movie->default_backdrop_path ? \App\Support\MediaPath::url($movie->default_backdrop_path) : null,
             'genres' => $movie->genres->pluck('name'),
             'average_rating' => round($averageRating, 1),
             'watched_count' => $watchedCount,

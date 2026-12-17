@@ -4,7 +4,7 @@
 
 @section('content')
 @php
-    $heroPoster = $heroMovie?->default_poster_path ? asset('storage/' . $heroMovie->default_poster_path) : null;
+    $heroPoster = $heroMovie?->default_poster_path ? \App\Support\MediaPath::url($heroMovie->default_poster_path) : null;
     $heroTitle = $heroMovie?->title ?? 'Judul Film';
     $heroStudio = $heroSchedule?->studio?->studio_name ?? 'Studio 1';
     $heroTime = $heroSchedule ? substr((string) $heroSchedule->show_time, 0, 5) : '19:30';
@@ -263,7 +263,7 @@
                                 <div class="review-poster"
                                      @if($item['movie_card']) data-movie-card='@json($item['movie_card'])' tabindex="0" role="button" aria-label="Lihat info {{ $item['movie_card']['title'] }}" @endif>
                                     @if($item['movie']?->default_poster_path)
-                                        <img src="{{ asset('storage/' . $item['movie']->default_poster_path) }}" alt="Poster {{ $item['movie']->title }}">
+                                        <img src="{{ \App\Support\MediaPath::url($item['movie']->default_poster_path) }}" alt="Poster {{ $item['movie']->title }}">
                                     @else
                                         <i class="fas fa-film"></i>
                                     @endif
@@ -296,7 +296,7 @@
                                 <div class="review-poster"
                                      @if($reviewCard) data-movie-card='@json($reviewCard)' tabindex="0" role="button" aria-label="Lihat info {{ $reviewCard['title'] }}" @endif>
                                     @if($reviewMovie?->default_poster_path)
-                                        <img src="{{ asset('storage/' . $reviewMovie->default_poster_path) }}" alt="Poster {{ $reviewMovie->title }}">
+                                        <img src="{{ \App\Support\MediaPath::url($reviewMovie->default_poster_path) }}" alt="Poster {{ $reviewMovie->title }}">
                                     @else
                                         <i class="fas fa-film"></i>
                                     @endif
@@ -336,7 +336,7 @@
                                 <div class="favorite-poster"
                                      @if($favoriteCard) data-movie-card='@json($favoriteCard)' tabindex="0" role="button" aria-label="Lihat info {{ $favoriteCard['title'] }}" @endif>
                                     @if($favorite?->default_poster_path)
-                                        <img src="{{ asset('storage/' . $favorite->default_poster_path) }}" alt="Poster {{ $favorite->title }}">
+                                        <img src="{{ \App\Support\MediaPath::url($favorite->default_poster_path) }}" alt="Poster {{ $favorite->title }}">
                                     @else
                                         <span>MV</span>
                                     @endif
@@ -398,7 +398,7 @@
                                 <div class="favorite-poster"
                                      @if($favoriteCard) data-movie-card='@json($favoriteCard)' tabindex="0" role="button" aria-label="Lihat info {{ $favoriteCard['title'] }}" @endif>
                                     @if($favorite?->default_poster_path)
-                                        <img src="{{ asset('storage/' . $favorite->default_poster_path) }}" alt="Poster {{ $favorite->title }}">
+                                        <img src="{{ \App\Support\MediaPath::url($favorite->default_poster_path) }}" alt="Poster {{ $favorite->title }}">
                                     @else
                                         <span>MV</span>
                                     @endif
@@ -523,7 +523,15 @@
             <a href="{{ route('home') }}" aria-label="Moview">
                 <img src="{{ asset('text-logo-moview.png') }}" alt="Moview" class="footer-logo">
             </a>
-            <p>&copy; {{ date('Y') }} Moview</p>
+            <div class="footer-meta">
+                <p>&copy; {{ date('Y') }} Moview</p>
+                <div class="tmdb-attribution">
+                    <a href="https://www.themoviedb.org/" target="_blank" rel="noopener noreferrer" aria-label="TMDB">
+                        <img src="{{ asset('images/tmdb-logo.svg') }}" alt="TMDB" class="tmdb-logo">
+                    </a>
+                    <span>This product uses the TMDB API but is not endorsed or certified by TMDB.</span>
+                </div>
+            </div>
         </div>
     </footer>
 </div>
@@ -1228,6 +1236,9 @@
     .footer-inner { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-block: 28px; }
     .footer-logo { height: 24px; width: auto; }
     .footer-inner p { color: var(--mv-text-muted); font-size: 11px; }
+    .footer-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+    .tmdb-attribution { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; color: var(--mv-text-muted); font-size: 10px; line-height: 1.4; }
+    .tmdb-logo { height: 16px; width: auto; display: block; }
 
     .landing-js .reveal {
         opacity: 0;
@@ -1290,6 +1301,8 @@
         .profile-card { padding: 20px; }
         .review-user { padding-right: 80px; }
         .footer-inner { align-items: flex-start; flex-direction: column; gap: 10px; }
+        .footer-meta { align-items: flex-start; }
+        .tmdb-attribution { justify-content: flex-start; }
     }
     @media (prefers-reduced-motion: reduce) {
         html { scroll-behavior: auto; }

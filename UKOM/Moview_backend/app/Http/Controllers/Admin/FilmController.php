@@ -12,6 +12,9 @@ use App\Models\Country;
 use App\Models\Language;
 use App\Models\ProductionHouse;
 use App\Models\Theme;
+use App\Exceptions\TmdbException;
+use App\Services\TmdbMovieSyncService;
+use App\Services\TmdbService;
 use App\Support\AgeRating;
 use App\Support\ReturnUrl;
 use Illuminate\Http\Request;
@@ -793,6 +796,179 @@ class FilmController extends Controller
         $result = $parser->parse($request->input('text', ''));
 
         return response()->json($result);
+    }
+
+    /**
+     * TMDB search for the import/sync modals (AJAX).
+     */
+    public function tmdbSearch(Request $request)
+    {
+        $validated = $request->validate([
+            'query' => 'required|string|min:1|max:200',
+            'page' => 'nullable|integer|min:1',
+        ]);
+
+        try {
+            $result = app(TmdbService::class)->searchMovies(
+                $validated['query'],
+                (int) ($validated['page'] ?? 1)
+            );
+
+            $tmdbIds = collect($result['results'])->pluck('tmdb_id')->filter()->all();
+            $existing = Movie::whereIn('tmdb_id', $tmdbIds)
+                ->get(['id', 'tmdb_id', 'title'])
+                ->keyBy('tmdb_id');
+
+            $results = collect($result['results'])->map(function ($item) use ($existing) {
+                $local = $existing->get($item['tmdb_id']);
+                $item['already_imported'] = (bool) $local;
+                $item['local_movie_id'] = $local?->id;
+                $item['local_title'] = $local?->title;
+
+                return $item;
+            })->values()->all();
+
+            return response()->json([
+                'success' => true,
+                'results' => $results,
+                'page' => $result['page'],
+                'total_pages' => $result['total_pages'],
+            ]);
+        } catch (TmdbException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 502);
+        }
+    }
+
+    /**
+     * TMDB detail preview (AJAX, never writes to the database).
+     */
+    public function tmdbPreview($tmdbId)
+    {
+        try {
+            $details = app(TmdbService::class)->getMovieDetails((int) $tmdbId);
+            $details['poster_count'] = count($details['images']['posters'] ?? []);
+            $details['backdrop_count'] = count($details['images']['backdrops'] ?? []);
+            // Preview only needs counts/primary URLs; the full image list is
+            // large (can be hundreds) and is fetched again server-side on save.
+            unset($details['images']);
+
+            $existing = Movie::where('tmdb_id', (int) $tmdbId)->first(['id', 'title']);
+            $details['already_imported'] = (bool) $existing;
+            $details['local_movie_id'] = $existing?->id;
+            $details['local_title'] = $existing?->title;
+
+            return response()->json(['success' => true, 'movie' => $details]);
+        } catch (TmdbException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 502);
+        }
+    }
+
+    /**
+     * Create a new draft film from a TMDB preview (AJAX).
+     * Services and age ratings are intentionally not filled.
+     */
+    public function tmdbImport(Request $request)
+    {
+        $validated = $request->validate([
+            'tmdb_id' => 'required|integer|min:1',
+        ]);
+        $tmdbId = (int) $validated['tmdb_id'];
+
+        $existing = Movie::where('tmdb_id', $tmdbId)->first();
+        if ($existing) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Film "' . $existing->title . '" sudah ada di database.',
+            ], 422);
+        }
+
+        try {
+            $details = app(TmdbService::class)->getMovieDetails($tmdbId);
+            $movie = app(TmdbMovieSyncService::class)->import($details, 'draft');
+
+            $message = 'Film "' . $movie->title . '" berhasil diimpor dari TMDB dan disimpan sebagai draft. Lengkapi klasifikasi usia dan service secara manual.';
+            session()->flash('success', $message);
+
+            return response()->json([
+                'success' => true,
+                'message' => $message,
+                'movie_id' => $movie->id,
+                'redirect' => route('admin.films.edit', $movie->id),
+            ]);
+        } catch (TmdbException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 502);
+        } catch (\Illuminate\Database\QueryException $e) {
+            $existing = Movie::where('tmdb_id', $tmdbId)->first();
+            if ($existing) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Film "' . $existing->title . '" sudah ada di database.',
+                ], 422);
+            }
+            report($e);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Film gagal disimpan. Periksa kembali data lalu coba lagi.',
+            ], 500);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Terjadi kesalahan saat menyimpan film dari TMDB. Coba lagi.',
+            ], 500);
+        }
+    }
+
+    /**
+     * Fill only empty fields on an existing film from TMDB.
+     */
+    public function tmdbSync(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'tmdb_id' => 'nullable|integer|min:1',
+            'include_media' => 'nullable|boolean',
+        ]);
+        $includeMedia = $request->has('include_media') ? $request->boolean('include_media') : true;
+        $movie = Movie::findOrFail($id);
+        $tmdbId = (int) ($movie->tmdb_id ?: ($validated['tmdb_id'] ?? 0));
+
+        if ($tmdbId <= 0) {
+            $message = 'Pilih film di TMDB terlebih dahulu sebelum sinkronisasi.';
+            if ($request->expectsJson()) {
+                return response()->json(['success' => false, 'message' => $message], 422);
+            }
+
+            return back()->withErrors(['tmdb' => $message]);
+        }
+
+        try {
+            $details = app(TmdbService::class)->getMovieDetails($tmdbId);
+            $filled = app(TmdbMovieSyncService::class)->sync($movie->fresh(), $details, $includeMedia);
+            $message = empty($filled)
+                ? 'Tidak ada field kosong yang perlu diisi dari TMDB.'
+                : 'Sinkron TMDB selesai. Field terisi: ' . implode(', ', $filled) . '.';
+
+            if ($request->expectsJson()) {
+                session()->flash('success', $message);
+
+                return response()->json([
+                    'success' => true,
+                    'message' => $message,
+                    'filled' => $filled,
+                    'redirect' => route('admin.films.edit', $movie->id),
+                ]);
+            }
+
+            return redirect()->route('admin.films.edit', $movie->id)->with('success', $message);
+        } catch (TmdbException $e) {
+            if ($request->expectsJson()) {
+                return response()->json(['success' => false, 'message' => $e->getMessage()], 502);
+            }
+
+            return back()->withErrors(['tmdb' => $e->getMessage()]);
+        }
     }
 
     public function toggleStatus(Request $request, $id)

@@ -56,7 +56,7 @@
 
 @if($event->banner)
     <div class="mb-4 overflow-hidden rounded-xl shadow">
-        <img src="{{ asset('storage/' . $event->banner) }}" alt="Banner {{ $event->title }}"
+        <img src="{{ \App\Support\MediaPath::url($event->banner) }}" alt="Banner {{ $event->title }}"
              class="h-40 w-full object-cover">
     </div>
 @endif
@@ -139,7 +139,7 @@
                                         : optional($session->festivalMovies->first())->poster_path);
                             @endphp
                             @if($poster)
-                                <img src="{{ asset('storage/' . $poster) }}" alt="Poster sesi"
+                                <img src="{{ \App\Support\MediaPath::url($poster) }}" alt="Poster sesi"
                                      class="h-14 w-10 rounded object-cover border border-gray-200">
                             @else
                                 <span class="text-xs text-gray-400">-</span>

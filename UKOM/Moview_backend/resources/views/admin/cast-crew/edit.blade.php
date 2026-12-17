@@ -109,7 +109,7 @@
                          onclick="document.getElementById('photo').click()">
                         <div id="preview-container" class="{{ $person->photo_path ? '' : 'hidden' }} mb-4">
                             <img id="photo-preview" 
-                                 src="{{ $person->photo_path ? asset('storage/' . $person->photo_path) : '' }}" 
+                                 src="{{ $person->photo_path ? \App\Support\MediaPath::url($person->photo_path) : '' }}" 
                                  alt="Preview" 
                                  class="max-w-full h-48 object-cover mx-auto rounded-lg shadow">
                         </div>

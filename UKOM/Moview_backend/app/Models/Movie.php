@@ -64,6 +64,7 @@ class Movie extends Model
         return $query->where($this->getTable() . '.release_year', $year);
     }
     protected $fillable = [
+        'tmdb_id',
         'title',
         'original_title',
         'release_year',
@@ -79,6 +80,7 @@ class Movie extends Model
     ];
 
     protected $casts = [
+        'tmdb_id' => 'integer',
         'release_year' => 'integer',
         'duration' => 'integer',
         'now_showing_changed_at' => 'datetime',

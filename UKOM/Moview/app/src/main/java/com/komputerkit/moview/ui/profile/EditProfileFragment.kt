@@ -12,10 +12,14 @@ import android.text.method.LinkMovementMethod
 import android.text.style.ClickableSpan
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
@@ -1437,13 +1441,39 @@ class EditProfileFragment : Fragment() {
         } catch (e: Exception) {
             "-"
         }
-        AppBottomSheet.confirm(
-            context = requireContext(),
+        val context = requireContext()
+        val density = resources.displayMetrics.density
+        val container = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, (8 * density).toInt(), 0, (4 * density).toInt())
+        }
+        val logo = ImageView(context).apply {
+            setImageResource(R.drawable.ic_tmdb_logo)
+            adjustViewBounds = true
+            contentDescription = "TMDB"
+            layoutParams = LinearLayout.LayoutParams(
+                (137 * density).toInt(),
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        val message = TextView(context).apply {
+            text = "Moview\nVersi $version\n\nThis product uses the TMDB API but is not endorsed or certified by TMDB."
+            gravity = Gravity.CENTER
+            setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+            textSize = 13f
+            setLineSpacing(0f, 1.15f)
+            setPadding(0, (14 * density).toInt(), 0, 0)
+        }
+        container.addView(logo)
+        container.addView(message)
+        AppBottomSheet.custom(
+            context = context,
             title = "Tentang Moview",
-            message = "Moview\nVersi $version",
-            confirmText = "Tutup",
+            content = container,
+            primaryText = "Tutup",
             cancelText = null
-        ) { }
+        ) { true }
     }
 
     private fun performLogout() {

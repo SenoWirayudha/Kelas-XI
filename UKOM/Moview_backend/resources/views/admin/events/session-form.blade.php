@@ -142,7 +142,7 @@
                 @endphp
                 @if($existingPoster)
                     <div class="mb-2">
-                        <img src="{{ asset('storage/' . $existingPoster) }}" alt="Poster sesi"
+                        <img src="{{ \App\Support\MediaPath::url($existingPoster) }}" alt="Poster sesi"
                              class="h-32 w-auto rounded-lg border border-gray-200 object-cover">
                     </div>
                 @endif

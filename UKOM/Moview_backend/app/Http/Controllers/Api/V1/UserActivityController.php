@@ -577,7 +577,7 @@ class UserActivityController extends Controller
                 }
                 // Author block: the row shows whose review this is.
                 if (!empty($review->profile_photo) && !str_starts_with($review->profile_photo, 'http')) {
-                    $review->profile_photo = url('storage/' . $review->profile_photo);
+                    $review->profile_photo = \App\Support\MediaPath::url($review->profile_photo);
                 }
                 return $review;
             });
@@ -2810,7 +2810,7 @@ class UserActivityController extends Controller
             // Transform profile photo URLs
             $likedReviews = $likedReviews->map(function($review) {
                 if ($review->profile_photo) {
-                    $review->profile_photo = url('storage/' . $review->profile_photo);
+                    $review->profile_photo = \App\Support\MediaPath::url($review->profile_photo);
                 }
                 return $review;
             });

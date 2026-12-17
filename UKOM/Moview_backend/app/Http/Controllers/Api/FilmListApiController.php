@@ -850,7 +850,7 @@ class FilmListApiController extends Controller
             ->values()
             ->map(fn ($media) => [
                 'id' => $media->id,
-                'url' => url('storage/' . $media->media_path),
+                'url' => \App\Support\MediaPath::url($media->media_path),
                 'is_default' => (bool) $media->is_default,
             ]);
 
@@ -895,7 +895,7 @@ class FilmListApiController extends Controller
                         ->get(['id', 'media_path'])
                         ->map(fn ($media) => [
                             'id' => $media->id,
-                            'url' => url('storage/' . $media->media_path),
+                            'url' => \App\Support\MediaPath::url($media->media_path),
                         ])
                         ->values(),
                 ];
@@ -1192,7 +1192,7 @@ class FilmListApiController extends Controller
                 'id' => $comment->user?->id,
                 'username' => $comment->user?->username,
                 'profile_photo' => $comment->user?->userProfile?->profile_photo
-                    ? url('storage/' . $comment->user->userProfile->profile_photo)
+                    ? \App\Support\MediaPath::url($comment->user->userProfile->profile_photo)
                     : null,
             ],
             'content' => $comment->content,
@@ -1383,7 +1383,7 @@ class FilmListApiController extends Controller
 
     private function mediaUrl(?string $path): ?string
     {
-        return $path ? url('storage/' . $path) : null;
+        return $path ? \App\Support\MediaPath::url($path) : null;
     }
 
     private function movieDefault(?string $path): ?string
@@ -1402,7 +1402,7 @@ class FilmListApiController extends Controller
             'user' => [
                 'id' => $owner?->id,
                 'username' => $owner?->username,
-                'profile_photo' => $ownerPhoto ? url('storage/' . $ownerPhoto) : null,
+                'profile_photo' => $ownerPhoto ? \App\Support\MediaPath::url($ownerPhoto) : null,
                 // Official badge on the list row in the app.
                 'is_official' => (bool) ($owner?->is_official ?? false),
             ],

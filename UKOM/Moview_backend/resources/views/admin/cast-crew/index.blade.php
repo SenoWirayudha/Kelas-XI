@@ -126,7 +126,7 @@
                 <tr class="hover:bg-gray-50">
                     <td class="px-6 py-4 whitespace-nowrap">
                         @if($person->photo_path)
-                            <img src="{{ asset('storage/' . $person->photo_path) }}" alt="{{ $person->full_name }}" class="h-12 w-12 rounded-full object-cover">
+                            <img src="{{ \App\Support\MediaPath::url($person->photo_path) }}" alt="{{ $person->full_name }}" class="h-12 w-12 rounded-full object-cover">
                         @else
                             <div class="w-16 h-16 bg-gray-200 rounded-lg flex items-center justify-center">
                                 <i class="fas fa-user text-gray-400"></i>

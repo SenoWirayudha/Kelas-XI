@@ -93,6 +93,13 @@ Route::prefix('admin')->name('admin.')->middleware(['admin.auth', 'role:admin', 
     Route::get('/films', [FilmController::class, 'index'])->name('films.index');
     Route::get('/films/create', [FilmController::class, 'create'])->name('films.create');
     Route::post('/films', [FilmController::class, 'store'])->name('films.store');
+
+    // TMDB import & sync (API key stays on the server)
+    Route::get('/films/tmdb/search', [FilmController::class, 'tmdbSearch'])->name('films.tmdb.search');
+    Route::get('/films/tmdb/preview/{tmdbId}', [FilmController::class, 'tmdbPreview'])->name('films.tmdb.preview');
+    Route::post('/films/tmdb/import', [FilmController::class, 'tmdbImport'])->name('films.tmdb.import');
+    Route::post('/films/{id}/tmdb-sync', [FilmController::class, 'tmdbSync'])->name('films.tmdb.sync');
+
     Route::get('/films/{id}', [FilmController::class, 'show'])->name('films.show');
     Route::get('/films/{id}/edit', [FilmController::class, 'edit'])->name('films.edit');
     Route::put('/films/{id}', [FilmController::class, 'update'])->name('films.update');

@@ -591,7 +591,7 @@ class PublicPageController extends Controller
 
     private function posterUrl(?string $path): ?string
     {
-        return $path ? asset('storage/' . $path) : null;
+        return $path ? \App\Support\MediaPath::url($path) : null;
     }
 
     private function appDownload(): array

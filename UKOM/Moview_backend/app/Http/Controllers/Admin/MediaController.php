@@ -92,7 +92,7 @@ class MediaController extends Controller
                     'id' => $media->id,
                     'name' => $originalName,
                     'path' => $path,
-                    'url' => asset('storage/' . $path),
+                    'url' => \App\Support\MediaPath::url($path),
                 ];
             } catch (\Throwable $e) {
                 $failed[] = [
@@ -157,8 +157,9 @@ class MediaController extends Controller
             return response()->json(['success' => false, 'message' => 'Media tidak ditemukan'], 404);
         }
 
-        // Delete file from storage
-        if (Storage::disk('public')->exists($media->media_path)) {
+        // Delete file from storage (TMDB media rows hold a remote URL)
+        if (!\App\Support\MediaPath::isRemote($media->media_path)
+            && Storage::disk('public')->exists($media->media_path)) {
             Storage::disk('public')->delete($media->media_path);
         }
 

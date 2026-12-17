@@ -69,4 +69,11 @@ return [
         'pending_timeout_minutes' => env('BOOKING_PENDING_TIMEOUT_MINUTES', 7),
     ],
 
+    // TMDB (The Movie Database) — API key is server-side only.
+    'tmdb' => [
+        'api_key' => env('TMDB_API_KEY'),
+        'base_url' => env('TMDB_BASE_URL', 'https://api.themoviedb.org/3'),
+        'language' => env('TMDB_LANGUAGE', 'en-US'),
+    ],
+
 ];

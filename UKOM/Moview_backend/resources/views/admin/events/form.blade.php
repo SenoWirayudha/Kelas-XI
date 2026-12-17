@@ -72,7 +72,7 @@
                 <label class="mb-1 block text-sm font-medium text-gray-700">Banner</label>
                 @if($event->banner)
                     <div class="mb-2">
-                        <img src="{{ asset('storage/' . $event->banner) }}" alt="Banner"
+                        <img src="{{ \App\Support\MediaPath::url($event->banner) }}" alt="Banner"
                              class="h-28 w-auto rounded-lg border border-gray-200 object-cover">
                     </div>
                 @endif

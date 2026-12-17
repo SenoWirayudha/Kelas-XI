@@ -24,7 +24,7 @@
 <!-- Film Info Banner -->
 <div class="bg-white rounded-lg shadow mb-6 p-4 flex items-center space-x-4">
     @if($movie->default_poster_path)
-        <img src="{{ asset('storage/' . $movie->default_poster_path) }}" alt="{{ $movie->title }}" class="w-16 h-24 object-cover rounded">
+        <img src="{{ \App\Support\MediaPath::url($movie->default_poster_path) }}" alt="{{ $movie->title }}" class="w-16 h-24 object-cover rounded">
     @else
         <div class="w-16 h-24 bg-gray-200 rounded flex items-center justify-center">
             <i class="fas fa-film text-gray-400"></i>
@@ -167,7 +167,7 @@ document.getElementById('editModal')?.addEventListener('click', function(e) {
                                 <span class="text-sm font-bold">{{ $index + 1 }}</span>
                             </div>
                             @if($moviePerson->person->photo_path)
-                                <img src="{{ asset('storage/' . $moviePerson->person->photo_path) }}" alt="{{ $moviePerson->person->full_name }}" class="w-16 h-16 object-cover rounded-full">
+                                <img src="{{ \App\Support\MediaPath::url($moviePerson->person->photo_path) }}" alt="{{ $moviePerson->person->full_name }}" class="w-16 h-16 object-cover rounded-full">
                             @else
                                 <div class="w-16 h-16 bg-gray-200 rounded-full flex items-center justify-center">
                                     <i class="fas fa-user text-gray-400"></i>
@@ -278,7 +278,7 @@ document.getElementById('editModal')?.addEventListener('click', function(e) {
                     <div x-data="{ editing: false }" class="p-4 border border-gray-200 rounded-lg hover:bg-gray-50">
                         <div class="flex items-center space-x-4">
                             @if($moviePerson->person->photo_path)
-                                <img src="{{ asset('storage/' . $moviePerson->person->photo_path) }}" alt="{{ $moviePerson->person->full_name }}" class="w-16 h-16 object-cover rounded-full">
+                                <img src="{{ \App\Support\MediaPath::url($moviePerson->person->photo_path) }}" alt="{{ $moviePerson->person->full_name }}" class="w-16 h-16 object-cover rounded-full">
                             @else
                                 <div class="w-16 h-16 bg-gray-200 rounded-full flex items-center justify-center">
                                     <i class="fas fa-user text-gray-400"></i>

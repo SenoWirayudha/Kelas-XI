@@ -59,11 +59,11 @@
 <!-- Film Hero Section -->
 <div class="bg-white rounded-lg shadow-lg overflow-hidden mb-6">
     <div class="relative h-96">
-        <img src="{{ $activeBackdrop ? asset('storage/' . $activeBackdrop->media_path) : 'https://via.placeholder.com/1920x1080' }}" alt="{{ $movie->title }}" class="w-full h-full object-cover">
+        <img src="{{ $activeBackdrop ? \App\Support\MediaPath::url($activeBackdrop->media_path) : 'https://via.placeholder.com/1920x1080' }}" alt="{{ $movie->title }}" class="w-full h-full object-cover">
         <div class="absolute inset-0 bg-gradient-to-t from-black via-transparent to-transparent"></div>
         <div class="absolute bottom-0 left-0 right-0 p-8 text-white">
             <div class="flex items-end space-x-6">
-                <img src="{{ $activePoster ? asset('storage/' . $activePoster->media_path) : 'https://via.placeholder.com/500x750' }}" alt="{{ $movie->title }}" class="w-48 h-72 object-cover rounded-lg shadow-2xl">
+                <img src="{{ $activePoster ? \App\Support\MediaPath::url($activePoster->media_path) : 'https://via.placeholder.com/500x750' }}" alt="{{ $movie->title }}" class="w-48 h-72 object-cover rounded-lg shadow-2xl">
                 <div class="flex-1 pb-4 min-w-0">
                     <h1 id="film-title-hero" class="font-bold mb-2 break-words leading-tight" style="font-size: clamp(1.75rem, 4vw, 3rem); overflow-wrap: anywhere;">{{ $movie->title }}</h1>
                     @if($movie->original_title)
@@ -260,7 +260,7 @@
                             <td class="px-4 py-3 whitespace-nowrap">
                                 <div class="flex items-center">
                                     @if($moviePerson->person->photo_path)
-                                        <img src="{{ asset('storage/' . $moviePerson->person->photo_path) }}" alt="{{ $moviePerson->person->full_name }}" class="w-10 h-10 rounded-full object-cover">
+                                        <img src="{{ \App\Support\MediaPath::url($moviePerson->person->photo_path) }}" alt="{{ $moviePerson->person->full_name }}" class="w-10 h-10 rounded-full object-cover">
                                     @else
                                         <div class="w-10 h-10 rounded-full bg-gray-200 flex items-center justify-center">
                                             <i class="fas fa-user text-gray-400"></i>
@@ -324,8 +324,10 @@
             <div x-show="activeSection === 'media'" x-transition>
             
             @php
-                $posters = $movie->posters;
-                $backdrops = $movie->backdrops;
+                $posters = $movie->posters()->orderByDesc('is_default')->orderBy('id')->get();
+                $backdrops = $movie->backdrops()->orderByDesc('is_default')->orderBy('id')->get();
+                $posterBatch = 24;
+                $backdropBatch = 12;
             @endphp
             
             <!-- Active Media Display -->
@@ -339,7 +341,7 @@
                         </span>
                     </div>
                     <div class="relative group">
-                        <img src="{{ $activePoster ? asset('storage/' . $activePoster->media_path) : 'https://via.placeholder.com/500x750' }}" 
+                        <img src="{{ $activePoster ? \App\Support\MediaPath::url($activePoster->media_path) : 'https://via.placeholder.com/500x750' }}" 
                              alt="Active Poster" 
                              class="w-full h-96 object-cover rounded-lg shadow-lg">
                         <div class="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-30 transition-all duration-200 rounded-lg flex items-center justify-center">
@@ -357,7 +359,7 @@
                         </span>
                     </div>
                     <div class="relative group">
-                        <img src="{{ $activeBackdrop ? asset('storage/' . $activeBackdrop->media_path) : 'https://via.placeholder.com/1920x1080' }}" 
+                        <img src="{{ $activeBackdrop ? \App\Support\MediaPath::url($activeBackdrop->media_path) : 'https://via.placeholder.com/1920x1080' }}" 
                              alt="Active Backdrop" 
                              class="w-full h-96 object-cover rounded-lg shadow-lg">
                         <div class="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-30 transition-all duration-200 rounded-lg flex items-center justify-center">
@@ -481,12 +483,13 @@
                 
                 <!-- Posters Tab Content -->
                 <div x-show="activeTab === 'posters'" x-transition>
-                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4" data-media-grid="poster">
                         @foreach($posters as $poster)
-                        <div class="bg-white border border-gray-200 rounded-lg overflow-hidden hover:shadow-lg transition-shadow duration-200">
+                        <div data-media-card="poster" @if($loop->index >= $posterBatch) style="display:none" @endif class="bg-white border border-gray-200 rounded-lg overflow-hidden hover:shadow-lg transition-shadow duration-200">
                             <div class="relative aspect-[2/3] group">
-                                <img src="{{ asset('storage/' . $poster->media_path) }}" 
+                                <img src="{{ \App\Support\MediaPath::url($poster->media_path) }}" 
                                      alt="Poster {{ $poster->id }}" 
+                                     loading="lazy" decoding="async"
                                      class="w-full h-full object-cover">
                                 
                                 <!-- Active Badge -->
@@ -533,6 +536,15 @@
                         </div>
                         @endforeach
                     </div>
+                    @if($posters->count() > $posterBatch)
+                    <div class="mt-4 text-center" data-media-more-wrap="poster">
+                        <button type="button" onclick="showMoreMedia('poster')" data-media-more="poster"
+                                class="rounded-lg border border-blue-300 px-4 py-2 text-sm font-medium text-blue-600 hover:bg-blue-50">
+                            <i class="fas fa-images mr-2"></i>
+                            Tampilkan lebih banyak poster (<span data-media-remaining="poster">{{ $posters->count() - $posterBatch }}</span> lagi)
+                        </button>
+                    </div>
+                    @endif
                     
                     <!-- Poster Guidelines -->
                     <div class="mt-6 p-4 bg-blue-50 border border-blue-200 rounded-lg">
@@ -553,12 +565,13 @@
                 
                 <!-- Backdrops Tab Content -->
                 <div x-show="activeTab === 'backdrops'" x-transition>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4" data-media-grid="backdrop">
                         @foreach($backdrops as $backdrop)
-                        <div class="bg-white border border-gray-200 rounded-lg overflow-hidden hover:shadow-lg transition-shadow duration-200">
+                        <div data-media-card="backdrop" @if($loop->index >= $backdropBatch) style="display:none" @endif class="bg-white border border-gray-200 rounded-lg overflow-hidden hover:shadow-lg transition-shadow duration-200">
                             <div class="relative aspect-video group">
-                                <img src="{{ asset('storage/' . $backdrop->media_path) }}" 
+                                <img src="{{ \App\Support\MediaPath::url($backdrop->media_path) }}" 
                                      alt="Backdrop {{ $backdrop->id }}" 
+                                     loading="lazy" decoding="async"
                                      class="w-full h-full object-cover">
                                 
                                 <!-- Active Badge -->
@@ -605,6 +618,15 @@
                         </div>
                         @endforeach
                     </div>
+                    @if($backdrops->count() > $backdropBatch)
+                    <div class="mt-4 text-center" data-media-more-wrap="backdrop">
+                        <button type="button" onclick="showMoreMedia('backdrop')" data-media-more="backdrop"
+                                class="rounded-lg border border-blue-300 px-4 py-2 text-sm font-medium text-blue-600 hover:bg-blue-50">
+                            <i class="fas fa-images mr-2"></i>
+                            Tampilkan lebih banyak backdrop (<span data-media-remaining="backdrop">{{ $backdrops->count() - $backdropBatch }}</span> lagi)
+                        </button>
+                    </div>
+                    @endif
                     
                     <!-- Backdrop Guidelines -->
                     <div class="mt-6 p-4 bg-blue-50 border border-blue-200 rounded-lg">
@@ -877,7 +899,7 @@
                     <a href="{{ route('admin.films.show', $rm->id) }}" class="group flex-shrink-0 w-28 bg-white border border-gray-200 rounded-lg overflow-hidden hover:shadow-md transition-shadow">
                         <div class="aspect-[2/3] bg-gray-100 overflow-hidden">
                             @if($rm->default_poster_path)
-                                <img src="{{ asset('storage/' . $rm->default_poster_path) }}" alt="{{ $rm->title }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200">
+                                <img src="{{ \App\Support\MediaPath::url($rm->default_poster_path) }}" alt="{{ $rm->title }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200">
                             @else
                                 <div class="w-full h-full flex items-center justify-center bg-gray-200 text-gray-400"><i class="fas fa-film text-xl"></i></div>
                             @endif
@@ -909,7 +931,7 @@
                     <a href="{{ route('admin.films.show', $sm->id) }}" class="group flex-shrink-0 w-28 bg-white border border-gray-200 rounded-lg overflow-hidden hover:shadow-md transition-shadow">
                         <div class="aspect-[2/3] bg-gray-100 overflow-hidden">
                             @if($sm->default_poster_path)
-                                <img src="{{ asset('storage/' . $sm->default_poster_path) }}" alt="{{ $sm->title }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200">
+                                <img src="{{ \App\Support\MediaPath::url($sm->default_poster_path) }}" alt="{{ $sm->title }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200">
                             @else
                                 <div class="w-full h-full flex items-center justify-center bg-gray-200 text-gray-400"><i class="fas fa-film text-xl"></i></div>
                             @endif
@@ -1157,7 +1179,7 @@
                                     ->get(['id', 'code', 'name'])
                                     ->map(fn($c) => ['id' => $c->id, 'code' => $c->code, 'name' => $c->name]);
                                 $serviceLogos = $allServices->mapWithKeys(fn($s) => [
-                                    $s->id => $s->logo_path ? url('storage/' . $s->logo_path) : null,
+                                    $s->id => $s->logo_path ? \App\Support\MediaPath::url($s->logo_path) : null,
                                 ]);
                                 $theatricalEnabled = [];
                                 foreach ($theatricalServicesList as $ts) {
@@ -2424,6 +2446,31 @@ function fitHeroTitle() {
 document.addEventListener('DOMContentLoaded', fitHeroTitle);
 window.addEventListener('resize', fitHeroTitle);
 window.addEventListener('load', fitHeroTitle);
+
+// Media options:
+// Hundreds of TMDB posters/backdrops are rendered progressively. Only the
+// first batch is visible; images use loading="lazy" so off-screen artwork is
+// fetched by the browser only when the admin asks for more.
+window.__mediaShown = { poster: {{ $posterBatch }}, backdrop: {{ $backdropBatch }} };
+window.__mediaBatch = { poster: {{ $posterBatch }}, backdrop: {{ $backdropBatch }} };
+window.showMoreMedia = function (type) {
+    const cards = Array.from(document.querySelectorAll('[data-media-card="' + type + '"]'));
+    const current = window.__mediaShown[type] || 0;
+    const next = Math.min(cards.length, current + (window.__mediaBatch[type] || 24));
+    for (let i = current; i < next; i++) {
+        if (cards[i] && cards[i].style.display === 'none') {
+            cards[i].style.display = '';
+        }
+    }
+    window.__mediaShown[type] = next;
+    const remaining = cards.length - next;
+    const label = document.querySelector('[data-media-remaining="' + type + '"]');
+    if (label) label.textContent = String(Math.max(0, remaining));
+    if (remaining <= 0) {
+        const wrap = document.querySelector('[data-media-more-wrap="' + type + '"]');
+        if (wrap) wrap.style.display = 'none';
+    }
+};
 
 // Delete cast/crew
 function deleteCastCrew(movieId, moviePersonId) {

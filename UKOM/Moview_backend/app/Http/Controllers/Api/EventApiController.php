@@ -396,6 +396,6 @@ class EventApiController extends Controller
             return null;
         }
 
-        return str_starts_with($path, 'http') ? $path : url('storage/' . $path);
+        return str_starts_with($path, 'http') ? $path : \App\Support\MediaPath::url($path);
     }
 }

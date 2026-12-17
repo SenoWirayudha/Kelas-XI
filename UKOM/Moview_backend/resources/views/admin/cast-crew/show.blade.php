@@ -55,7 +55,7 @@
         <!-- Photo Section -->
         <div class="md:flex-shrink-0 bg-gray-100 flex items-center justify-center p-8">
             @if($person->photo_path)
-                <img src="{{ asset('storage/' . $person->photo_path) }}" 
+                <img src="{{ \App\Support\MediaPath::url($person->photo_path) }}" 
                      alt="{{ $person->full_name }}" 
                      class="h-64 w-48 object-cover rounded-lg shadow-lg">
             @else
@@ -177,7 +177,7 @@
                             <td class="px-6 py-4 whitespace-nowrap">
                                 <div class="flex items-center">
                                     @if($movie->default_poster_path)
-                                        <img src="{{ asset('storage/' . $movie->default_poster_path) }}" 
+                                        <img src="{{ \App\Support\MediaPath::url($movie->default_poster_path) }}" 
                                              alt="{{ $movie->title }}" 
                                              class="h-12 w-8 object-cover rounded mr-3">
                                     @else
