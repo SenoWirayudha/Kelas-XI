@@ -19,13 +19,12 @@ use Illuminate\Support\Facades\DB;
  */
 class EventApiController extends Controller
 {
-    /** GET /api/v1/events — published events, finished ones last. */
+    /** GET /api/v1/events — published events that have not ended yet. */
     public function index()
     {
         $events = Event::with('cinema')
             ->where('is_published', true)
-            // Finished festivals stay listed (labelled "Selesai" in the app),
-            // everything else is ordered ongoing → upcoming → finished.
+            // Ongoing first, then upcoming. Finished festivals are hidden below.
             ->orderByRaw('CASE WHEN end_date < ? THEN 2 WHEN start_date <= ? THEN 0 ELSE 1 END', [
                 FestivalSchedule::today(),
                 FestivalSchedule::today(),
@@ -63,7 +62,11 @@ class EventApiController extends Controller
                     'sale_starts_at' => $event->sale_starts_at?->format('Y-m-d H:i:s'),
                     'penjualan_dibuka' => $this->salesOpen($event),
                 ];
-            });
+            })
+            // Hide finished festivals (end date passed or every session over) from
+            // the Event Festival section. Upcoming events with sales not open yet stay.
+            ->filter(fn (array $event) => ! $event['selesai'])
+            ->values();
 
         return response()->json(['success' => true, 'data' => $events]);
     }

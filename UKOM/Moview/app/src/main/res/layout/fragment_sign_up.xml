@@ -11,16 +11,16 @@
     <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:paddingBottom="16dp">
+        android:paddingBottom="8dp">
 
         <!-- Backdrop bottom edge — percentage of the screen height, adjusted
-             in SignUpFragment (30% normal; ~20% on short screens). -->
+             in SignUpFragment (26% normal; 24% on short screens). -->
         <androidx.constraintlayout.widget.Guideline
             android:id="@+id/guideline_hero"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            app:layout_constraintGuide_percent="0.38" />
+            app:layout_constraintGuide_percent="0.26" />
 
         <!-- Hero Image: same asset & treatment as Login, NO dark overlay, edge-to-edge -->
         <ImageView
@@ -86,7 +86,7 @@
             android:layout_height="@dimen/auth_text_logo_height"
             android:layout_marginStart="@dimen/auth_side_margin"
             android:layout_marginEnd="@dimen/auth_side_margin"
-            android:layout_marginTop="@dimen/auth_gap"
+            android:layout_marginTop="6dp"
             android:contentDescription="@string/app_name"
             android:src="@drawable/text_logo_moview"
             app:layout_constraintEnd_toEndOf="parent"
@@ -100,7 +100,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/auth_side_margin"
             android:layout_marginEnd="@dimen/auth_side_margin"
-            android:layout_marginTop="@dimen/auth_gap_small"
+            android:layout_marginTop="4dp"
             android:text="Buat akun dan mulai menonton"
             android:textColor="@color/text_secondary"
             android:textSize="14sp"
@@ -272,7 +272,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/auth_side_margin"
             android:layout_marginEnd="@dimen/auth_side_margin"
-            android:layout_marginTop="@dimen/auth_gap_small"
+            android:layout_marginTop="6dp"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/card_password" />
@@ -281,11 +281,10 @@
         <WebView
             android:id="@+id/web_turnstile"
             android:layout_width="0dp"
-            android:layout_height="74dp"
-            android:minHeight="70dp"
+            android:layout_height="@dimen/auth_turnstile_height"
             android:layout_marginStart="@dimen/auth_side_margin"
             android:layout_marginEnd="@dimen/auth_side_margin"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="6dp"
             android:background="@android:color/transparent"
             android:overScrollMode="never"
             android:scrollbars="none"
@@ -353,10 +352,8 @@
             android:layout_marginStart="@dimen/auth_side_margin"
             android:layout_marginEnd="@dimen/auth_side_margin"
             android:layout_marginTop="10dp"
-            android:layout_marginBottom="16dp"
             android:gravity="center"
             android:orientation="horizontal"
-            app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/btn_sign_up">

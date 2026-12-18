@@ -40,6 +40,8 @@
     <!-- Shared success/watched green (kept for Snackbar success, watched states,
          password checklist, follow state, PAID badge, discount text). -->
     <color name="success_green">#4CAF50</color>
+    <!-- Soft green fill for a met password-rule pill (15% of success_green). -->
+    <color name="password_chip_met_bg">#264CAF50</color>
     
     <!-- Status Colors -->
     <color name="transparent">#00000000</color>

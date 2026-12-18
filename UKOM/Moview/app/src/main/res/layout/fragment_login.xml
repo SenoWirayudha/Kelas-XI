@@ -14,13 +14,13 @@
         android:paddingBottom="@dimen/auth_screen_padding_bottom">
 
         <!-- Backdrop bottom edge — percentage of the screen height, adjusted
-             in LoginFragment (30% normal; ~20% on short screens). -->
+             in LoginFragment (26% normal; 24% on short screens). -->
         <androidx.constraintlayout.widget.Guideline
             android:id="@+id/guideline_hero"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            app:layout_constraintGuide_percent="0.38" />
+            app:layout_constraintGuide_percent="0.26" />
 
         <!-- Hero Image: bright & vivid, NO dark overlay, edge-to-edge -->
         <ImageView
@@ -86,7 +86,7 @@
             android:layout_height="@dimen/auth_text_logo_height"
             android:layout_marginStart="@dimen/auth_side_margin"
             android:layout_marginEnd="@dimen/auth_side_margin"
-            android:layout_marginTop="@dimen/auth_gap_small"
+            android:layout_marginTop="6dp"
             android:contentDescription="@string/app_name"
             android:src="@drawable/text_logo_moview"
             app:layout_constraintEnd_toEndOf="parent"
@@ -220,8 +220,7 @@
         <WebView
             android:id="@+id/web_turnstile"
             android:layout_width="0dp"
-            android:layout_height="74dp"
-            android:minHeight="70dp"
+            android:layout_height="@dimen/auth_turnstile_height"
             android:layout_marginStart="@dimen/auth_side_margin"
             android:layout_marginEnd="@dimen/auth_side_margin"
             android:layout_marginTop="6dp"
@@ -331,7 +330,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/auth_side_margin"
             android:layout_marginEnd="@dimen/auth_side_margin"
-            android:layout_marginTop="@dimen/auth_gap_small"
+            android:layout_marginTop="8dp"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             app:layout_constraintEnd_toEndOf="parent"

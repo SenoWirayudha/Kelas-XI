@@ -101,6 +101,7 @@ class MovieScheduleActivity : AppCompatActivity() {
         viewModel.setPreorderMode(isPreorderMovie)
 
         populateMovieInfo()
+        setupBackdropParallax()
         setupImmersiveStatusBar()
         updateBuyButton()  // start disabled
         if (movieId > 0) fetchMovieDetails(movieId)
@@ -111,6 +112,17 @@ class MovieScheduleActivity : AppCompatActivity() {
         observeViewModel()
         viewModel.loadCities()
         restoreSelectedCity()
+    }
+
+    /** Backdrop parallax on scroll, same implementation as film detail (no zoom). */
+    private fun setupBackdropParallax() {
+        binding.scrollView.setOnScrollChangeListener { _, _, scrollY, _, _ ->
+            val backdropHeight = binding.frameBackdrop.height
+            if (backdropHeight <= 0) return@setOnScrollChangeListener
+            val progress = (scrollY.toFloat() / backdropHeight).coerceIn(0f, 1f)
+            binding.frameBackdrop.translationY = scrollY * 0.35f
+            binding.frameBackdrop.alpha = 1f - progress * 0.35f
+        }
     }
 
     // Edge-to-edge: let the backdrop bleed behind the status bar (transparent).

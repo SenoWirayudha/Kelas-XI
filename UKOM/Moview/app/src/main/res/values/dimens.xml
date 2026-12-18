@@ -51,20 +51,23 @@
 
     <!-- Auth screens (Login / Register / OTP / Forgot Password).
          Backdrop height comes from a percentage Guideline set in code
-         (30% of the screen; 20% on short screens ~640dp) — not a fixed
-         dimen. Forms stay comfortable: 52dp fields/buttons, 15sp text. -->
-    <dimen name="auth_hero_fade_height">72dp</dimen>
-    <dimen name="auth_logo_size">84dp</dimen>
-    <dimen name="auth_logo_margin_top">2dp</dimen>
-    <dimen name="auth_caption_margin_bottom">20dp</dimen>
-    <dimen name="auth_text_logo_width">140dp</dimen>
-    <dimen name="auth_text_logo_height">24dp</dimen>
+         (26% of the screen; 24% on short screens ~640dp) — not a fixed
+         dimen. Comfortable forms: 50dp fields/buttons, 15sp text, 70dp CAPTCHA. -->
+    <dimen name="auth_hero_fade_height">64dp</dimen>
+    <dimen name="auth_logo_size">60dp</dimen>
+    <dimen name="auth_logo_margin_top">8dp</dimen>
+    <dimen name="auth_caption_margin_bottom">10dp</dimen>
+    <dimen name="auth_text_logo_width">120dp</dimen>
+    <dimen name="auth_text_logo_height">21dp</dimen>
     <dimen name="auth_title_text">22sp</dimen>
     <dimen name="auth_subtitle_text">13sp</dimen>
     <dimen name="auth_field_text">15sp</dimen>
-    <dimen name="auth_field_height">52dp</dimen>
-    <dimen name="auth_button_height">52dp</dimen>
+    <dimen name="auth_field_height">50dp</dimen>
+    <dimen name="auth_button_height">50dp</dimen>
     <dimen name="auth_button_text">15sp</dimen>
+    <!-- Turnstile's normal widget is 300x65; a few dp of vertical breathing room
+         keeps the widget's top edge/border from being clipped in the WebView. -->
+    <dimen name="auth_turnstile_height">70dp</dimen>
     <!-- Shared corner for every control (input cards, primary/Google buttons)
          across Login / Register / OTP / Reset Password / Edit Profile. -->
     <dimen name="corner_control">14dp</dimen>
@@ -77,13 +80,13 @@
     <dimen name="button_padding_v">10dp</dimen>
     <dimen name="auth_status_text">14sp</dimen>
     <dimen name="auth_link_text">13sp</dimen>
-    <dimen name="auth_input_padding_v">14dp</dimen>
+    <dimen name="auth_input_padding_v">11dp</dimen>
     <dimen name="auth_input_padding_start">16dp</dimen>
     <dimen name="auth_input_padding_end">12dp</dimen>
-    <dimen name="auth_gap">12dp</dimen>
+    <dimen name="auth_gap">10dp</dimen>
     <dimen name="auth_gap_small">8dp</dimen>
-    <dimen name="auth_side_margin">24dp</dimen>
-    <dimen name="auth_screen_padding_bottom">4dp</dimen>
+    <dimen name="auth_side_margin">22dp</dimen>
+    <dimen name="auth_screen_padding_bottom">8dp</dimen>
 
     <!-- Edit Profile — same compact scale as the auth screens -->
     <dimen name="edit_backdrop_height">160dp</dimen>

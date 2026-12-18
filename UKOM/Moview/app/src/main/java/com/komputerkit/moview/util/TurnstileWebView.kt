@@ -52,9 +52,10 @@ class TurnstileWebView(
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <style>
-html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }
+html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; }
 body { display: flex; align-items: center; justify-content: center; min-height: 70px; color-scheme: dark; }
-#turnstile-widget { display: flex; justify-content: center; }
+#turnstile-widget { display: flex; align-items: center; justify-content: center; width: 100%; height: 70px; }
+#turnstile-widget iframe { display: block; border: 0; }
 </style>
 </head>
 <body>

@@ -1,14 +1,17 @@
 package com.komputerkit.moview.util
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.view.View
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.widget.TextViewCompat
+import com.google.android.material.chip.Chip
 import com.komputerkit.moview.R
 
 /**
  * Binds the shared password checklist (layout/view_password_checklist.xml):
- * each row turns green as its rule is met.
+ * each pill turns green as its rule is met.
  */
 class PasswordChecklist(root: View) {
 
@@ -22,16 +25,23 @@ class PasswordChecklist(root: View) {
 
     private val metColor = ContextCompat.getColor(context, R.color.success_green)
     private val pendingColor = ContextCompat.getColor(context, R.color.text_secondary)
+    private val metBackground = ContextCompat.getColor(context, R.color.password_chip_met_bg)
+    private val pendingBackground = ContextCompat.getColor(context, R.color.dark_surface)
+    private val pendingStroke = ContextCompat.getColor(context, R.color.input_border)
 
     fun update(password: String) {
         rows.forEach { (row, rule) ->
             val met = rule(password)
             val color = if (met) metColor else pendingColor
             row.setTextColor(color)
-            androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(
-                row,
-                android.content.res.ColorStateList.valueOf(color)
-            )
+            if (row is Chip) {
+                row.chipIconTint = ColorStateList.valueOf(color)
+                row.chipStrokeColor = ColorStateList.valueOf(if (met) metColor else pendingStroke)
+                row.chipBackgroundColor =
+                    ColorStateList.valueOf(if (met) metBackground else pendingBackground)
+            } else {
+                TextViewCompat.setCompoundDrawableTintList(row, ColorStateList.valueOf(color))
+            }
         }
     }
 }
