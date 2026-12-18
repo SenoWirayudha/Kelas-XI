@@ -1200,6 +1200,10 @@ class MovieRepository {
                 
                 // Merge directors at the beginning of crew list
                 val fullCrew = directorsAsCrew + (movie.crew ?: emptyList())
+                val directors = movie.directors.orEmpty().mapNotNull { director ->
+                    val name = director.name.trim()
+                    if (name.isEmpty()) null else name to director.id
+                }
                 
                 Movie(
                     id = movie.id,
@@ -1211,8 +1215,10 @@ class MovieRepository {
                     genre = movie.genres?.joinToString(", "),
                     releaseYear = movie.year,
                     description = movie.synopsis,
-                    director = movie.directors?.firstOrNull()?.name,
-                    directorId = movie.directors?.firstOrNull()?.id,
+                    director = directors.firstOrNull()?.first,
+                    directorId = directors.firstOrNull()?.second,
+                    directorNames = directors.map { it.first },
+                    directorIds = directors.map { it.second },
                     duration = movie.duration,
                     pgRating = movie.rating,
                     lsfRating = movie.lsf_rating,

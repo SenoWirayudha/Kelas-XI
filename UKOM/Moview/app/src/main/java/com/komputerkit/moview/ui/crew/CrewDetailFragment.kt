@@ -42,6 +42,10 @@ class CrewDetailFragment : Fragment() {
     private var bio: String = ""
     private var dateOfBirth: String? = null
     private var nationality: String? = null
+    private var personName: String = ""
+    private var personPhotoUrl: String? = null
+    private var savedScrollY: Int = 0
+    private var pendingScrollRestore: Boolean = false
 
     private var loadedPersonId: Int? = null
 
@@ -94,9 +98,22 @@ class CrewDetailFragment : Fragment() {
         }
     }
 
+    /** Binds the cached header (name + photo) to the current view. */
+    private fun bindPersonHeader() {
+        binding.tvName.text = personName
+        Glide.with(this@CrewDetailFragment)
+            .load(personPhotoUrl)
+            .placeholder(R.drawable.ic_default_profile)
+            .error(R.drawable.ic_default_profile)
+            .circleCrop()
+            .into(binding.ivProfile)
+    }
+
     private fun loadCrewData() {
-        // Sudah pernah dimuat: render ulang dari cache tanpa refetch / "Loading..."
+        // Sudah pernah dimuat: render ulang header + tabs dari cache tanpa refetch.
         if (loadedPersonId == args.personId && roles.isNotEmpty()) {
+            bindPersonHeader()
+            pendingScrollRestore = savedScrollY > 0
             setupTabs()
             return
         }
@@ -109,15 +126,10 @@ class CrewDetailFragment : Fragment() {
             val personDetail = repository.getPersonDetail(args.personId)
             
             if (personDetail != null) {
-                // Update UI with real data
-                binding.tvName.text = personDetail.name
-                
-                Glide.with(this@CrewDetailFragment)
-                    .load(personDetail.photo_url)
-                    .placeholder(R.drawable.ic_default_profile)
-                    .error(R.drawable.ic_default_profile)
-                    .circleCrop()
-                    .into(binding.ivProfile)
+                // Cache header data so returning from a film re-binds it.
+                personName = personDetail.name
+                personPhotoUrl = personDetail.photo_url
+                bindPersonHeader()
                 
                 bio = personDetail.bio ?: "No biography available."
                 dateOfBirth = personDetail.date_of_birth
@@ -154,6 +166,7 @@ class CrewDetailFragment : Fragment() {
                 }
 
                 loadedPersonId = args.personId
+                pendingScrollRestore = savedScrollY > 0
                 setupTabs()
             } else {
                 binding.tvName.text = "Failed to load person details"
@@ -243,7 +256,29 @@ class CrewDetailFragment : Fragment() {
             // Show filmography grid
             binding.bioSection.visibility = View.GONE
             binding.rvFilmography.visibility = View.VISIBLE
-            filmographyAdapter.submitList(role.films)
+            filmographyAdapter.submitList(role.films) {
+                if (pendingScrollRestore) restorePendingScroll()
+            }
+        }
+        if (pendingScrollRestore) restorePendingScroll()
+    }
+
+    /** Restores the previous scroll position once the active tab's content is laid out. */
+    private fun restorePendingScroll() {
+        if (!pendingScrollRestore) return
+        val roleName = selectedRole?.name
+        binding.scrollView.post outer@{
+            binding.scrollView.post inner@{
+                val b = _binding ?: return@inner
+                if (!pendingScrollRestore || selectedRole?.name != roleName) return@inner
+                // For a filmography tab, wait until the async list diff has arrived.
+                if (roleName != "Bio" &&
+                    filmographyAdapter.currentList.isEmpty() &&
+                    !selectedRole?.films.isNullOrEmpty()
+                ) return@inner
+                pendingScrollRestore = false
+                b.scrollView.scrollTo(0, savedScrollY)
+            }
         }
     }
 
@@ -312,6 +347,7 @@ class CrewDetailFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        _binding?.let { savedScrollY = it.scrollView.scrollY }
         super.onDestroyView()
         swipePager?.detach()
         swipePager = null

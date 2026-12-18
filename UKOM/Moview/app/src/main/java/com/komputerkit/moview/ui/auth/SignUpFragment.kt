@@ -21,9 +21,7 @@ import com.komputerkit.moview.data.repository.AuthRepository
 import com.komputerkit.moview.util.ErrorMessage
 import com.komputerkit.moview.util.PasswordChecklist
 import com.komputerkit.moview.util.PasswordPolicy
-import com.komputerkit.moview.util.ServerConfig
 import com.komputerkit.moview.util.TurnstileWebView
-import com.komputerkit.moview.util.loadBackdrop
 import com.komputerkit.moview.util.WindowInsetsHelper
 import kotlinx.coroutines.launch
 
@@ -52,11 +50,8 @@ class SignUpFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        // Hero image: backdrop id 493 of film id 40, same treatment as Login
-        binding.ivHero.loadBackdrop(
-            ServerConfig.resolveStorageUrl("movies/40/backdrop/OB6fhfbBWeN6aLrVKoPQseKywhkoMhoYrpob4GWr.webp")
-        )
-        loadHeroCredit()
+        // Hero image: same bundled Wildwood backdrop as Login (no network request).
+        binding.ivHero.setImageResource(R.drawable.auth_backdrop_wildwood)
         adjustHeroGuideline()
 
         setupImmersiveStatusBar()
@@ -155,19 +150,6 @@ class SignUpFragment : Fragment() {
         }
     }
 
-    /** "Scene from [Title] ([Year])" in the hero's bottom-left corner. */
-    private fun loadHeroCredit() {
-        viewLifecycleOwner.lifecycleScope.launch {
-            authRepository.authHeroCredits().onSuccess { credits ->
-                val credit = credits.register ?: return@onSuccess
-                if (credit.title != null && credit.year != null) {
-                    binding.tvHeroCredit.text = "Scene from ${credit.title} (${credit.year})"
-                    binding.tvHeroCredit.visibility = View.VISIBLE
-                }
-            }
-        }
-    }
-    
     private fun isValidUsername(username: String): Boolean {
         return username.length >= 3
     }

@@ -27,10 +27,8 @@ import com.komputerkit.moview.databinding.FragmentLoginBinding
 import com.komputerkit.moview.data.repository.AuthRepository
 import com.komputerkit.moview.util.AuthSession
 import com.komputerkit.moview.util.ErrorMessage
-import com.komputerkit.moview.util.ServerConfig
 import com.komputerkit.moview.util.TurnstileWebView
 import com.komputerkit.moview.util.hideImeAndThen
-import com.komputerkit.moview.util.loadBackdrop
 import com.komputerkit.moview.util.WindowInsetsHelper
 import kotlinx.coroutines.launch
 
@@ -93,11 +91,9 @@ class LoginFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        // Hero image: backdrop id 490 of film id 100 (bright & vivid, no dark overlay)
-        binding.ivHero.loadBackdrop(
-            ServerConfig.resolveStorageUrl("movies/100/backdrop/8oNbq20Y52DRycx5JyAei9VA9YyifDiQX4DRXLxx.webp")
-        )
-        loadHeroCredit()
+        // Hero image: bundled default backdrop of Wildwood (film 242),
+        // shown instantly without a network request.
+        binding.ivHero.setImageResource(R.drawable.auth_backdrop_wildwood)
         adjustHeroGuideline()
 
         // Keep the bottom of the page above the navigation bar so the link is reachable.
@@ -174,19 +170,6 @@ class LoginFragment : Fragment() {
         val lp = binding.guidelineHero.layoutParams as ConstraintLayout.LayoutParams
         lp.guidePercent = percent
         binding.guidelineHero.layoutParams = lp
-    }
-
-    /** "Scene from [Title] ([Year])" in the hero's bottom-left corner. */
-    private fun loadHeroCredit() {
-        viewLifecycleOwner.lifecycleScope.launch {
-            authRepository.authHeroCredits().onSuccess { credits ->
-                val credit = credits.login ?: return@onSuccess
-                if (credit.title != null && credit.year != null) {
-                    binding.tvHeroCredit.text = "Scene from ${credit.title} (${credit.year})"
-                    binding.tvHeroCredit.visibility = View.VISIBLE
-                }
-            }
-        }
     }
 
     private fun setupClickListeners() {

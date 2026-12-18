@@ -54,15 +54,14 @@
             android:layout_marginBottom="@dimen/auth_caption_margin_bottom"
             android:ellipsize="end"
             android:maxLines="1"
+            android:text="Scene from Wildwood (2026)"
             android:textColor="@color/text_secondary"
             android:textSize="9sp"
-            android:visibility="gone"
+            android:visibility="visible"
             app:layout_constraintBottom_toBottomOf="@id/guideline_hero"
             app:layout_constraintEnd_toEndOf="@id/iv_hero"
             app:layout_constraintHorizontal_bias="0"
-            app:layout_constraintStart_toStartOf="@id/iv_hero"
-            tools:text="Scene from Spider-Man: Brand New Day (2026)"
-            tools:visibility="visible" />
+            app:layout_constraintStart_toStartOf="@id/iv_hero" />
 
         <!-- Logo: starts below the caption (>=12dp gap), never overlapping it -->
         <ImageView

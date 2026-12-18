@@ -23,6 +23,10 @@ data class Movie(
     val trailerUrl: String? = null,
     val director: String? = null,
     val directorId: Int? = null,
+    /** Every director of the film, in API order (shown comma-separated). */
+    val directorNames: List<String> = emptyList(),
+    /** Person ids matching [directorNames], used for per-name navigation. */
+    val directorIds: List<Int> = emptyList(),
     val duration: String? = null,
     val pgRating: String? = null,
     val lsfRating: String? = null,

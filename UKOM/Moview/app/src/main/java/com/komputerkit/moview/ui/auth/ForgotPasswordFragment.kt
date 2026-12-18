@@ -17,9 +17,7 @@ import com.komputerkit.moview.R
 import com.komputerkit.moview.databinding.FragmentForgotPasswordBinding
 import com.komputerkit.moview.data.repository.AuthRepository
 import com.komputerkit.moview.util.ErrorMessage
-import com.komputerkit.moview.util.ServerConfig
 import com.komputerkit.moview.util.TurnstileWebView
-import com.komputerkit.moview.util.loadBackdrop
 import com.komputerkit.moview.util.WindowInsetsHelper
 import kotlinx.coroutines.launch
 
@@ -46,10 +44,8 @@ class ForgotPasswordFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        // Hero image: backdrop id 504 of film id 63, same treatment as Login/Register
-        binding.ivHero.loadBackdrop(
-            ServerConfig.resolveStorageUrl("movies/63/backdrop/wNV04rwch6nbB4u0lv11qAVSIGTaYZp9rCpjUJnL.webp")
-        )
+        // Hero image: same bundled Wildwood backdrop as Login/Register.
+        binding.ivHero.setImageResource(R.drawable.auth_backdrop_wildwood)
 
         // Keep the bottom of the page above the navigation bar.
         // The hero itself bleeds behind the status bar (no top padding).
@@ -95,7 +91,6 @@ class ForgotPasswordFragment : Fragment() {
         )
         updateSubmitEnabled()
 
-        loadHeroCredit()
         adjustHeroGuideline()
     }
 
@@ -107,19 +102,6 @@ class ForgotPasswordFragment : Fragment() {
         val lp = binding.guidelineHero.layoutParams as ConstraintLayout.LayoutParams
         lp.guidePercent = percent
         binding.guidelineHero.layoutParams = lp
-    }
-
-    /** "Scene from [Title] ([Year])" in the hero's bottom-left corner. */
-    private fun loadHeroCredit() {
-        viewLifecycleOwner.lifecycleScope.launch {
-            authRepository.authHeroCredits().onSuccess { credits ->
-                val credit = credits.forgot ?: return@onSuccess
-                if (credit.title != null && credit.year != null) {
-                    binding.tvHeroCredit.text = "Scene from ${credit.title} (${credit.year})"
-                    binding.tvHeroCredit.visibility = View.VISIBLE
-                }
-            }
-        }
     }
 
     // Edge-to-edge pattern shared with Login/SignUp: applied on onResume and

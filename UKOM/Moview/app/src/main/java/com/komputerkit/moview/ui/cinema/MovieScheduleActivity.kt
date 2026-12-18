@@ -573,7 +573,9 @@ class MovieScheduleActivity : AppCompatActivity() {
                             .into(binding.ivBackdrop)
                     }
                     if (!dto.duration.isNullOrBlank()) binding.tvDuration.text = dto.duration
-                    val director = dto.directors?.firstOrNull()?.name
+                    val director = dto.directors
+                        ?.mapNotNull { it.name.trim().takeIf { name -> name.isNotEmpty() } }
+                        ?.joinToString(", ")
                     if (!director.isNullOrBlank()) binding.tvDirector.text = director
                     val trailer = dto.trailer_url
                     if (!trailer.isNullOrBlank()) {

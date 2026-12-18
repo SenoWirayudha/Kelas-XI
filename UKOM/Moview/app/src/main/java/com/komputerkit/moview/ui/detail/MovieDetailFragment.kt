@@ -2,6 +2,12 @@ package com.komputerkit.moview.ui.detail
 
 import android.graphics.Color
 import android.os.Bundle
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.TextPaint
+import android.text.method.LinkMovementMethod
+import android.text.style.ClickableSpan
+import android.text.style.ForegroundColorSpan
 import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
@@ -277,7 +283,7 @@ class MovieDetailFragment : Fragment() {
             val pgText = AgeRating.display(movie.lsfRating, movie.pgRating) ?: "NR"
             binding.tvPgRating.text = pgText
             binding.tvGenre.text = movie.genre ?: "Unknown Genre"
-            binding.tvDirector.text = movie.director ?: "Unknown Director"
+            bindDirectors(movie)
             // Newlines / trailing spaces would push the "..." onto a line of its
             // own; one collapsed paragraph lets ellipsize=end cut the last line.
             binding.tvDescription.text = (movie.description ?: "No description available.")
@@ -679,16 +685,6 @@ class MovieDetailFragment : Fragment() {
                     categoryName = movie.releaseYear.toString()
                 )
                 findNavController().navigate(action)
-            }
-        }
-        
-        // Click on director to navigate to person detail
-        binding.tvDirector.setOnClickListener {
-            currentMovie?.let { movie ->
-                movie.directorId?.let { directorId ->
-                    val action = MovieDetailFragmentDirections.actionMovieDetailToCrewDetail(directorId)
-                    findNavController().navigate(action)
-                }
             }
         }
         
@@ -1116,6 +1112,66 @@ class MovieDetailFragment : Fragment() {
         swipePager?.detach()
         swipePager = null
         _binding = null
+    }
+
+    /** Shows every director comma-separated; each name links to its own person page. */
+    private fun bindDirectors(movie: com.komputerkit.moview.data.model.Movie) {
+        val names = movie.directorNames.ifEmpty {
+            listOfNotNull(movie.director?.trim()?.takeIf { it.isNotEmpty() })
+        }
+        val ids = when {
+            movie.directorNames.isNotEmpty() && movie.directorIds.size == movie.directorNames.size ->
+                movie.directorIds
+            else -> listOfNotNull(movie.directorId)
+        }
+        if (names.isEmpty()) {
+            binding.tvDirector.text = "Unknown Director"
+            binding.tvDirector.movementMethod = null
+            return
+        }
+
+        val linkColor = binding.tvDirector.currentTextColor
+        val separatorColor = ContextCompat.getColor(requireContext(), R.color.text_secondary)
+        val spannable = SpannableString(names.joinToString(", "))
+        var cursor = 0
+        names.forEachIndexed { index, name ->
+            val start = cursor
+            val end = start + name.length
+            val personId = ids.getOrNull(index)
+            if (personId != null && personId > 0) {
+                spannable.setSpan(
+                    object : ClickableSpan() {
+                        override fun onClick(widget: View) {
+                            if (!isAdded) return
+                            val action = MovieDetailFragmentDirections
+                                .actionMovieDetailToCrewDetail(personId)
+                            findNavController().navigate(action)
+                        }
+
+                        override fun updateDrawState(ds: TextPaint) {
+                            super.updateDrawState(ds)
+                            ds.color = linkColor
+                            ds.isUnderlineText = false
+                        }
+                    },
+                    start,
+                    end,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+            }
+            // Comma separator stays neutral so each clickable name reads separately.
+            if (index < names.lastIndex) {
+                spannable.setSpan(
+                    ForegroundColorSpan(separatorColor),
+                    end,
+                    end + 2,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+                cursor = end + 2
+            }
+        }
+        binding.tvDirector.text = spannable
+        binding.tvDirector.movementMethod = LinkMovementMethod.getInstance()
     }
 
     private fun setupImmersiveHeader() {

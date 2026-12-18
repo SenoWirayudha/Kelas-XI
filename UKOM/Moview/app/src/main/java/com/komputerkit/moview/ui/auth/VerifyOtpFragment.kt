@@ -28,9 +28,7 @@ import com.komputerkit.moview.databinding.FragmentVerifyOtpBinding
 import com.komputerkit.moview.data.repository.AuthRepository
 import com.komputerkit.moview.util.ErrorMessage
 import com.komputerkit.moview.util.AuthSession
-import com.komputerkit.moview.util.ServerConfig
 import com.komputerkit.moview.util.hideImeAndThen
-import com.komputerkit.moview.util.loadBackdrop
 import com.komputerkit.moview.util.TurnstileWebView
 import com.komputerkit.moview.util.WindowInsetsHelper
 import kotlinx.coroutines.launch
@@ -54,7 +52,6 @@ class VerifyOtpFragment : Fragment() {
     private val binding get() = _binding!!
 
     private val authRepository = AuthRepository()
-    private val movieRepository = com.komputerkit.moview.data.repository.MovieRepository()
 
     private lateinit var viewModel: VerifyOtpViewModel
 
@@ -98,12 +95,8 @@ class VerifyOtpFragment : Fragment() {
         setupOtpInput()
         restoreOtpText(savedInstanceState)
 
-        // Hero image: backdrop id 785 of film id 112 (same edge-to-edge
-        // pattern as Login — bright, no dark overlay).
-        binding.ivHero.loadBackdrop(
-            ServerConfig.resolveStorageUrl("movies/112/backdrop/8BFLik9kl00OMjVvF0bFErnRlBE5PfLqMnaXpHtD.webp")
-        )
-        loadHeroCredit()
+        // Hero image: same bundled Wildwood backdrop as Login (no network request).
+        binding.ivHero.setImageResource(R.drawable.auth_backdrop_wildwood)
         adjustHeroGuideline()
 
         setupImmersiveStatusBar()
@@ -354,18 +347,6 @@ class VerifyOtpFragment : Fragment() {
                     ?: ColorStateList.valueOf(ContextCompat.getColor(requireContext(), R.color.input_border))
             }
         )
-    }
-
-    /** "Scene from [Title] ([Year])" for the backdrop actually shown (film 112). */
-    private fun loadHeroCredit() {
-        viewLifecycleOwner.lifecycleScope.launch {
-            val movie = movieRepository.getMovieDetail(112) ?: return@launch
-            val title = movie.title ?: return@launch
-            val year = movie.releaseYear ?: return@launch
-            if (_binding == null) return@launch
-            binding.tvHeroCredit.text = "Scene from $title ($year)"
-            binding.tvHeroCredit.visibility = View.VISIBLE
-        }
     }
 
     private fun setupClickListeners() {
