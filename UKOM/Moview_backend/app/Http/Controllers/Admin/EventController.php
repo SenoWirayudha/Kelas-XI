@@ -12,6 +12,7 @@ use App\Support\FestivalSchedule;
 use App\Support\ReturnUrl;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -24,14 +25,41 @@ class EventController extends Controller
 
     public function index()
     {
-        $events = Event::with('cinema')
+        $allEvents = Event::with([
+                'cinema',
+                'sessions' => fn ($query) => $query
+                    ->where('status', 'active')
+                    ->with(['festivalMovies', 'movie']),
+            ])
             ->withCount('sessions')
             ->forCinema($this->scopedCinemaId())
             ->orderByDesc('start_date')
-            ->paginate(15)
-            ->withQueryString();
+            ->orderByDesc('id')
+            ->get();
 
-        return view('admin.events.index', compact('events'));
+        // Finished events go to their own muted section below active/upcoming ones.
+        [$finished, $active] = $allEvents->partition(fn (Event $event) => $event->isFinished());
+
+        $perPage = 15;
+        $activeEvents = new LengthAwarePaginator(
+            $active->forPage(LengthAwarePaginator::resolveCurrentPage('page'), $perPage)->values(),
+            $active->count(),
+            $perPage,
+            LengthAwarePaginator::resolveCurrentPage('page'),
+            ['path' => request()->url(), 'pageName' => 'page']
+        );
+        $activeEvents->withQueryString();
+
+        $finishedEvents = new LengthAwarePaginator(
+            $finished->forPage(LengthAwarePaginator::resolveCurrentPage('finished_page'), $perPage)->values(),
+            $finished->count(),
+            $perPage,
+            LengthAwarePaginator::resolveCurrentPage('finished_page'),
+            ['path' => request()->url(), 'pageName' => 'finished_page']
+        );
+        $finishedEvents->withQueryString();
+
+        return view('admin.events.index', compact('activeEvents', 'finishedEvents'));
     }
 
     public function create()

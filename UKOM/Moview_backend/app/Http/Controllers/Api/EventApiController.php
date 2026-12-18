@@ -98,22 +98,7 @@ class EventApiController extends Controller
     /** End date passed, or every active session of the festival has ended. */
     private function eventFinished(Event $event, $sessions = null): bool
     {
-        if ($event->end_date->format('Y-m-d') < FestivalSchedule::today()) {
-            return true;
-        }
-
-        $sessions = $sessions ?? Schedule::where('event_id', $event->id)
-            ->where('status', 'active')
-            ->get();
-
-        if ($sessions->isEmpty()) {
-            return false;
-        }
-
-        $now = FestivalSchedule::now();
-        $lastEnd = $sessions->map(fn (Schedule $session) => $session->endsAt())->max();
-
-        return $lastEnd !== null && $now->greaterThanOrEqualTo($lastEnd);
+        return $event->isFinished($sessions);
     }
 
     /** True when ticket sales have started (or no sale window is configured). */

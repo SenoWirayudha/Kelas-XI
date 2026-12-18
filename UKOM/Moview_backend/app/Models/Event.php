@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\FestivalSchedule;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 
@@ -52,5 +53,28 @@ class Event extends Model
         $first = $this->sessions()->first();
 
         return $first?->startsAt();
+    }
+
+    /**
+     * Finished once the end date passed, or every active session has ended.
+     * Same status rule as the mobile API (WIB server clock).
+     */
+    public function isFinished($sessions = null): bool
+    {
+        if ($this->end_date->format('Y-m-d') < FestivalSchedule::today()) {
+            return true;
+        }
+
+        $sessions = $sessions ?? $this->sessions()->where('status', 'active')->get();
+        $sessions = $sessions->filter(fn (Schedule $session) => $session->status === 'active');
+
+        if ($sessions->isEmpty()) {
+            return false;
+        }
+
+        $now = FestivalSchedule::now();
+        $lastEnd = $sessions->map(fn (Schedule $session) => $session->endsAt())->max();
+
+        return $lastEnd !== null && $now->greaterThanOrEqualTo($lastEnd);
     }
 }
