@@ -112,7 +112,7 @@
                     android:layout_marginStart="6dp"
                     android:src="@drawable/ic_heart_filled"
                     android:visibility="gone"
-                    app:tint="@color/red"
+                    app:tint="@color/liked_color"
                     android:contentDescription="Liked"
                     tools:visibility="visible" />
 

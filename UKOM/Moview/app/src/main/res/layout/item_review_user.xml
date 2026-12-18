@@ -64,7 +64,7 @@
             app:layout_constraintBottom_toBottomOf="@id/star_rating"
             app:layout_constraintStart_toEndOf="@id/star_rating"
             app:layout_constraintTop_toTopOf="@id/star_rating"
-            app:tint="@color/red" />
+            app:tint="@color/liked_color" />
 
         <!-- Review Content: at most 4 lines, then ellipsis -->
         <TextView

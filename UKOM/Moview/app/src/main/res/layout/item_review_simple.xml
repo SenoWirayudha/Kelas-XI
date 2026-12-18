@@ -81,7 +81,7 @@
             android:src="@drawable/ic_heart_filled"
             android:contentDescription="Liked"
             android:visibility="gone"
-            app:tint="@color/pink_like"
+            app:tint="@color/liked_color"
             tools:visibility="visible" />
 
     </LinearLayout>
@@ -129,7 +129,7 @@
         android:layout_width="0dp"
         android:layout_height="1dp"
         android:layout_marginTop="@dimen/list_row_padding_v"
-        android:background="#1A8899A6"
+        android:background="@color/input_border"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"

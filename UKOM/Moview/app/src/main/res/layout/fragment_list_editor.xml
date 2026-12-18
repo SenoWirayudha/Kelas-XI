@@ -175,7 +175,7 @@
         android:layout_marginBottom="6dp"
         android:ellipsize="end"
         android:maxLines="2"
-        android:textColor="#E57373"
+        android:textColor="@color/red"
         android:textSize="12sp"
         android:visibility="gone"
         app:layout_constraintBottom_toTopOf="@id/bottom_bar"

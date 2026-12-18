@@ -93,7 +93,7 @@ class TicketHistoryAdapter(
                 TicketStatus.ACTIVE -> {
                     binding.tvStatus.text = "PAID"
                     binding.tvStatus.backgroundTintList = ColorStateList.valueOf(
-                        ContextCompat.getColor(context, R.color.star_green)
+                        ContextCompat.getColor(context, R.color.success_green)
                     )
 
                     binding.btnPrimary.text = "LIHAT QR TIKET"

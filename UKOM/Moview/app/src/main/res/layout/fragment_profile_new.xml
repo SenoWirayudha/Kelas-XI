@@ -251,7 +251,7 @@
                             android:layout_height="14dp"
                             android:src="@drawable/ic_location"
                             android:contentDescription="Location"
-                            app:tint="#4CAF50" />
+                            app:tint="@color/success_green" />
 
                         <TextView
                             android:id="@+id/tv_location"
@@ -259,7 +259,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginStart="4dp"
                             android:fontFamily="@font/font_family_inter"
-                            android:textColor="#4CAF50"
+                            android:textColor="@color/success_green"
                             android:textSize="12sp"
                             android:textStyle="bold"
                             tools:text="JAKARTA, ID" />

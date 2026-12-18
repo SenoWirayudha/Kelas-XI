@@ -218,7 +218,7 @@ object MovieActionsHelper {
                         if (isLiked) {
                             likeIcon.setImageResource(R.drawable.ic_heart_filled)
                             likeIcon.imageTintList = android.content.res.ColorStateList.valueOf(
-                                context.getColor(R.color.red)
+                                context.getColor(R.color.liked_color)
                             )
                             likeText.text = "Liked"
                         } else {
@@ -405,7 +405,7 @@ object MovieActionsHelper {
                                 true -> {
                                     likeIcon.setImageResource(R.drawable.ic_heart_filled)
                                     likeIcon.imageTintList = android.content.res.ColorStateList.valueOf(
-                                        context.getColor(R.color.red)
+                                        context.getColor(R.color.liked_color)
                                     )
                                     likeText.text = "Liked"
                                     (context as? android.app.Activity)?.showSnackbarWithDialog("Added to likes", bottomSheetDialog, SnackbarType.SUCCESS)
@@ -633,7 +633,7 @@ object MovieActionsHelper {
 
                 override fun onLoadFailed(errorDrawable: android.graphics.drawable.Drawable?) {
                     binding.progressLoading.visibility = View.GONE
-                    binding.ivFullPoster.setBackgroundColor(0xFF1E2530.toInt())
+                    binding.ivFullPoster.setBackgroundColor(ContextCompat.getColor(context, R.color.dark_card))
                 }
             })
 
@@ -686,7 +686,7 @@ object MovieActionsHelper {
 
                 override fun onLoadFailed(errorDrawable: android.graphics.drawable.Drawable?) {
                     binding.progressLoading.visibility = View.GONE
-                    binding.ivFullPoster.setBackgroundColor(0xFF1E2530.toInt())
+                    binding.ivFullPoster.setBackgroundColor(ContextCompat.getColor(context, R.color.dark_card))
                 }
             })
 
@@ -961,9 +961,9 @@ object MovieActionsHelper {
                 else       -> "Watched"
             }
             binding.tvWatchedLabel.text = label
-            binding.tvWatchedLabel.setTextColor(context.getColor(R.color.star_green))
-            binding.cardWatched.strokeColor = context.getColor(R.color.star_green)
-            binding.ivWatchedIcon.setColorFilter(context.getColor(R.color.star_green))
+            binding.tvWatchedLabel.setTextColor(context.getColor(R.color.success_green))
+            binding.cardWatched.strokeColor = context.getColor(R.color.success_green)
+            binding.ivWatchedIcon.setColorFilter(context.getColor(R.color.success_green))
         } else {
             // Watch state - gray color
             binding.tvWatchedLabel.text = "Watch"
@@ -987,8 +987,8 @@ object MovieActionsHelper {
             starSizeDp = 44f
             starGapDp = 4f
             setColors(
-                ContextCompat.getColor(binding.root.context, R.color.star_green),
-                ContextCompat.getColor(binding.root.context, R.color.text_secondary)
+                ContextCompat.getColor(binding.root.context, R.color.star_rating),
+                ContextCompat.getColor(binding.root.context, R.color.star_rating_empty)
             )
             setEditable(true) { newRating ->
                 onRatingChanged(newRating)

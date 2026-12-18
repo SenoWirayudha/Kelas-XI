@@ -93,7 +93,7 @@
             android:textSize="15sp"
             android:textStyle="bold"
             android:textAllCaps="false"
-            app:backgroundTint="#2A3544"
+            app:backgroundTint="@color/dark_surface"
             app:cornerRadius="24dp" />
     </LinearLayout>
 

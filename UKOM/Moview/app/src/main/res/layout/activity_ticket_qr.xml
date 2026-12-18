@@ -52,9 +52,9 @@
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                app:cardBackgroundColor="#111A2A"
+                app:cardBackgroundColor="@color/dark_card"
                 app:cardCornerRadius="16dp"
-                app:strokeColor="#1D2B44"
+                app:strokeColor="@color/input_border"
                 app:strokeWidth="1dp">
 
                 <LinearLayout

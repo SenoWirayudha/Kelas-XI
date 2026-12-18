@@ -57,7 +57,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginHorizontal="16dp"
                 android:layout_marginBottom="10dp"
-                android:textColor="#F44336"
+                android:textColor="@color/red"
                 android:textSize="13sp"
                 android:textStyle="bold" />
 
@@ -91,7 +91,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginHorizontal="16dp"
                 android:layout_marginBottom="16dp"
-                app:cardBackgroundColor="#1A1F29"
+                app:cardBackgroundColor="@color/dark_surface"
                 app:cardCornerRadius="16dp"
                 app:cardElevation="0dp">
 
@@ -155,7 +155,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            app:cardBackgroundColor="#3A3F49"
+                            app:cardBackgroundColor="@color/input_border"
                             app:cardCornerRadius="4dp"
                             app:cardElevation="0dp">
 
@@ -194,7 +194,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginHorizontal="16dp"
                 android:layout_marginBottom="16dp"
-                app:cardBackgroundColor="#1A1F29"
+                app:cardBackgroundColor="@color/dark_surface"
                 app:cardCornerRadius="16dp"
                 app:cardElevation="0dp">
 
@@ -250,7 +250,7 @@
                                 android:textColor="@android:color/white"
                                 android:textSize="12sp"
                                 android:textStyle="bold"
-                                app:backgroundTint="#4A4CE8"
+                                app:backgroundTint="@color/accent_blue"
                                 app:cornerRadius="22dp" />
 
                             <ProgressBar
@@ -300,7 +300,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginHorizontal="16dp"
-                app:cardBackgroundColor="#1A1F29"
+                app:cardBackgroundColor="@color/dark_surface"
                 app:cardCornerRadius="16dp"
                 app:cardElevation="0dp">
 
@@ -351,7 +351,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
                         android:layout_marginVertical="12dp"
-                        android:background="#2A2F39" />
+                        android:background="@color/input_border" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -424,7 +424,7 @@
                             android:id="@+id/tv_discount_amount"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:textColor="#4CAF50"
+                            android:textColor="@color/success_green"
                             android:textSize="13sp"
                             android:textStyle="bold" />
                     </LinearLayout>
@@ -482,7 +482,7 @@
             android:textSize="12sp"
             android:textStyle="bold"
             android:letterSpacing="0.04"
-            app:backgroundTint="#4A4CE8"
+            app:backgroundTint="@color/accent_blue"
             app:cornerRadius="12dp" />
     </LinearLayout>
 

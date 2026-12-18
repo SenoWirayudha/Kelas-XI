@@ -5,9 +5,9 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginTop="10dp"
-    app:cardBackgroundColor="#111A2A"
+    app:cardBackgroundColor="@color/dark_card"
     app:cardCornerRadius="16dp"
-    app:strokeColor="#1D2B44"
+    app:strokeColor="@color/input_border"
     app:strokeWidth="1dp">
 
     <androidx.constraintlayout.widget.ConstraintLayout
@@ -43,7 +43,7 @@
             android:textStyle="bold"
             app:layout_constraintTop_toTopOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
-            app:backgroundTint="@color/star_green"
+            app:backgroundTint="@color/success_green"
             android:background="@drawable/bg_brand_badge" />
 
         <TextView
@@ -172,7 +172,7 @@
             android:layout_width="0dp"
             android:layout_height="1dp"
             android:layout_marginTop="12dp"
-            android:background="#24334E"
+            android:background="@color/input_border"
             app:layout_constraintTop_toBottomOf="@id/tv_payment_method"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintEnd_toEndOf="parent" />

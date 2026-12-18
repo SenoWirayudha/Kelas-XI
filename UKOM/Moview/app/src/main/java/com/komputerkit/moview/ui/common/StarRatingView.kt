@@ -9,6 +9,8 @@ import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
+import androidx.core.content.ContextCompat
+import com.komputerkit.moview.R
 
 class StarRatingView @JvmOverloads constructor(
     context: Context,
@@ -16,8 +18,8 @@ class StarRatingView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : View(context, attrs, defStyleAttr) {
 
-    private var activeColor = DEFAULT_ACTIVE_COLOR
-    private var emptyColor = DEFAULT_EMPTY_COLOR
+    private var activeColor = ContextCompat.getColor(context, R.color.star_rating)
+    private var emptyColor = ContextCompat.getColor(context, R.color.star_rating_empty)
     private var editable = false
     private var onRatingChanged: ((Float) -> Unit)? = null
 
@@ -202,7 +204,5 @@ class StarRatingView @JvmOverloads constructor(
         private const val DEFAULT_STAR_COUNT = 5
         private const val DEFAULT_STAR_SIZE_DP = 18f
         private const val DEFAULT_STAR_GAP_DP = 2f
-        private const val DEFAULT_ACTIVE_COLOR = 0xFF4CAF50.toInt()
-        private const val DEFAULT_EMPTY_COLOR = 0xFF3D3A34.toInt()
     }
 }

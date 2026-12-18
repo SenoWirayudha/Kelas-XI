@@ -20,7 +20,7 @@ class PasswordChecklist(root: View) {
         root.findViewById<TextView>(R.id.tv_rule_symbol) to { p: String -> PasswordPolicy.hasSymbol(p) }
     )
 
-    private val metColor = ContextCompat.getColor(context, R.color.star_green)
+    private val metColor = ContextCompat.getColor(context, R.color.success_green)
     private val pendingColor = ContextCompat.getColor(context, R.color.text_secondary)
 
     fun update(password: String) {

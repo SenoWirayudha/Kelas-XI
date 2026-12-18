@@ -49,8 +49,8 @@ class FilmographyAdapter(
                 starGapDp = 0f
                 displayMode = true
                 setColors(
-                    androidx.core.content.ContextCompat.getColor(context, com.komputerkit.moview.R.color.star_green),
-                    androidx.core.content.ContextCompat.getColor(context, com.komputerkit.moview.R.color.star_green_empty)
+                    androidx.core.content.ContextCompat.getColor(context, com.komputerkit.moview.R.color.star_rating),
+                    androidx.core.content.ContextCompat.getColor(context, com.komputerkit.moview.R.color.star_rating_empty)
                 )
             }
         }

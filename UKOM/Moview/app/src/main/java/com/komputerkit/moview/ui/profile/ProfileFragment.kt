@@ -451,7 +451,7 @@ class ProfileFragment : Fragment() {
         binding.tvFollowingCount.text = formatNumber(stats.following)
         
         // Ratings distribution (10 buckets 0.5-5.0, vertical chart)
-        binding.ratingChart.setBarColor(android.graphics.Color.parseColor("#4CAF50"))
+        binding.ratingChart.setBarColor(requireContext().getColor(R.color.star_rating))
         binding.ratingChart.setDistribution(stats.ratingDistribution)
         
         binding.tvTotalRatings.text = "TOTAL RATINGS: ${stats.totalRatings}"
@@ -584,7 +584,7 @@ class ProfileFragment : Fragment() {
         if (isFollowing) {
             // Following state: green solid background, no border
             binding.btnFollow.text = "FOLLOWING"
-            binding.btnFollow.setBackgroundColor(resources.getColor(R.color.star_green, null))
+            binding.btnFollow.setBackgroundColor(resources.getColor(R.color.success_green, null))
             binding.btnFollow.strokeWidth = 0
             binding.btnFollow.setTextColor(resources.getColor(R.color.white, null))
             Log.d("ProfileFragment", "Button set to FOLLOWING (green)")

@@ -92,7 +92,7 @@
         android:gravity="center"
         android:paddingHorizontal="8dp"
         android:text="Hapus"
-        android:textColor="#E57373"
+        android:textColor="@color/red"
         android:textSize="12sp"
         android:textStyle="bold" />
 

@@ -41,7 +41,7 @@ class ReviewsAdapter(
 
         /** Shared tint: avoids allocating a ColorStateList on every bind. */
         private val likeTint = android.content.res.ColorStateList.valueOf(
-            ContextCompat.getColor(binding.root.context, R.color.red)
+            ContextCompat.getColor(binding.root.context, R.color.liked_color)
         )
         
         init {
@@ -51,8 +51,8 @@ class ReviewsAdapter(
                 starSizeDp = 12f
                 starGapDp = 0f
                 setColors(
-                    ContextCompat.getColor(context, R.color.star_green),
-                    ContextCompat.getColor(context, R.color.star_green_empty)
+                    ContextCompat.getColor(context, R.color.star_rating),
+                    ContextCompat.getColor(context, R.color.star_rating_empty)
                 )
             }
         }

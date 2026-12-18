@@ -27,10 +27,10 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="12dp"
-            app:cardBackgroundColor="#1A1F29"
+            app:cardBackgroundColor="@color/dark_surface"
             app:cardCornerRadius="16dp"
             app:cardElevation="0dp"
-            app:strokeColor="#2A2F39"
+            app:strokeColor="@color/input_border"
             app:strokeWidth="1dp">
 
             <LinearLayout
@@ -75,10 +75,10 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="12dp"
-            app:cardBackgroundColor="#1A1F29"
+            app:cardBackgroundColor="@color/dark_surface"
             app:cardCornerRadius="16dp"
             app:cardElevation="0dp"
-            app:strokeColor="#2A2F39"
+            app:strokeColor="@color/input_border"
             app:strokeWidth="1dp">
 
             <LinearLayout
@@ -128,7 +128,7 @@
         android:gravity="center"
         android:padding="32dp"
         android:text="Belum ada sesi pada tanggal ini."
-        android:textColor="#C9D4E8"
+        android:textColor="@color/text_secondary"
         android:textSize="13sp"
         android:visibility="gone"
         tools:visibility="gone" />

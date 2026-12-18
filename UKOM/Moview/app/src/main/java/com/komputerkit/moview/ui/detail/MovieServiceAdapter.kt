@@ -119,7 +119,7 @@ class MovieServiceAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                 ivLogo.loadLogo(service.logo_url)
             } else {
                 // Use a default background for services without logos
-                ivLogo.setBackgroundColor(itemView.context.getColor(android.R.color.darker_gray))
+                ivLogo.setBackgroundColor(itemView.context.getColor(R.color.dark_card))
             }
             
             // Show release date if coming soon or if available and in the future
@@ -162,14 +162,14 @@ class MovieServiceAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                 ivLogo.loadLogo(service.logo_url)
             } else {
                 // Use a default background for services without logos
-                ivLogo.setBackgroundColor(itemView.context.getColor(android.R.color.darker_gray))
+                ivLogo.setBackgroundColor(itemView.context.getColor(R.color.dark_card))
             }
             
             // Check if marked as coming soon
             if (service.is_coming_soon) {
                 tvStatusBadge.text = "COMING SOON"
                 (badgeStatus as? com.google.android.material.card.MaterialCardView)?.setCardBackgroundColor(
-                    itemView.context.getColor(android.R.color.holo_purple)
+                    itemView.context.getColor(R.color.toggle_active)
                 )
                 
                 // Show release date if available
@@ -196,12 +196,12 @@ class MovieServiceAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                 if (isUpcoming) {
                     tvStatusBadge.text = "UPCOMING"
                     (badgeStatus as? com.google.android.material.card.MaterialCardView)?.setCardBackgroundColor(
-                        itemView.context.getColor(android.R.color.holo_blue_dark)
+                        itemView.context.getColor(R.color.accent_blue)
                     )
                 } else {
                     tvStatusBadge.text = "NOW"
                     (badgeStatus as? com.google.android.material.card.MaterialCardView)?.setCardBackgroundColor(
-                        itemView.context.getColor(android.R.color.holo_orange_dark)
+                        itemView.context.getColor(R.color.orange)
                     )
                 }
                 

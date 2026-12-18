@@ -45,8 +45,8 @@ class NotificationAdapter(
                 starSizeDp = 12f
                 starGapDp = 0f
                 setColors(
-                    ContextCompat.getColor(context, R.color.star_green),
-                    ContextCompat.getColor(context, R.color.star_green_empty)
+                    ContextCompat.getColor(context, R.color.star_rating),
+                    ContextCompat.getColor(context, R.color.star_rating_empty)
                 )
             }
         }

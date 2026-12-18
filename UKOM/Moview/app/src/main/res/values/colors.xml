@@ -1,12 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Brand Colors -->
-    <color name="purple_200">#FFBB86FC</color>
-    <color name="purple_500">#FF6200EE</color>
-    <color name="purple_700">#FF3700B3</color>
-    <color name="teal_200">#FF03DAC5</color>
-    <color name="teal_700">#FF018786</color>
-    
     <!-- Basic Colors -->
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
@@ -29,21 +22,27 @@
          at low opacity so an active toggle reads without glowing on dark. -->
     <color name="toggle_active">#99135BEC</color>
     <color name="toggle_active_badge">#66135BEC</color>
-    <color name="accent_gold">#FFD700</color>
     <color name="brand_xxi">#d0ac7b</color>
     <color name="brand_cgv">#ee2a1f</color>
     <color name="brand_cinepolis">#1b2a5c</color>
-    <!-- Single shared star color: used by every star display AND input in the app. -->
-    <color name="star_green">#4CAF50</color>
-    <color name="star_yellow">#FFC107</color>
-    <color name="star_green_empty">#20482C</color>
-    <color name="seat_couple_text">#FB7185</color>
-    <color name="seat_premium_text">#C4B5FD</color>
-    <color name="seat_wheelchair_text">#86EFAC</color>
+
+    <!-- Single shared star color: every star display AND input in the app
+         (rating views, half stars, filter stars, notifications, reviews, lists,
+         profile, Share Poster Generator preview + Instagram export) resolves here. -->
+    <color name="star_rating">#F5B942</color>
+    <!-- Dim placeholder for the un-filled part of a star row. -->
+    <color name="star_rating_empty">#3D3A34</color>
+
+    <!-- Single shared "liked" color: every like icon, badge and liked indicator
+         (film, review, list, comment, notification badge, My Liked, etc.). -->
+    <color name="liked_color">#F2617A</color>
+
+    <!-- Shared success/watched green (kept for Snackbar success, watched states,
+         password checklist, follow state, PAID badge, discount text). -->
+    <color name="success_green">#4CAF50</color>
     
     <!-- Status Colors -->
     <color name="transparent">#00000000</color>
-    <color name="pink_like">#FF4081</color>
     <color name="red">#F44336</color>
     <color name="orange">#FF9800</color>
     <color name="teal_watched">#00BCD4</color>

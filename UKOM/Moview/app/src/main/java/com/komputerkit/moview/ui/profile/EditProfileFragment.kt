@@ -194,7 +194,7 @@ class EditProfileFragment : Fragment() {
                 binding.tvUsernameCounter.text = "$len/20"
                 binding.tvUsernameCounter.setTextColor(
                     if (len == 20)
-                        android.graphics.Color.parseColor("#FF5252")
+                        ContextCompat.getColor(requireContext(), R.color.red)
                     else
                         requireContext().getColor(R.color.text_secondary)
                 )
@@ -668,10 +668,10 @@ class EditProfileFragment : Fragment() {
             setCircleDimmedLayer(true) // Circular crop overlay
             setShowCropFrame(false)
             setShowCropGrid(false)
-            setStatusBarColor(android.graphics.Color.parseColor("#14181C"))
-            setToolbarColor(android.graphics.Color.parseColor("#14181C"))
-            setToolbarWidgetColor(android.graphics.Color.WHITE)
-            setActiveControlsWidgetColor(android.graphics.Color.parseColor("#00E0FF"))
+            setStatusBarColor(ContextCompat.getColor(requireContext(), R.color.dark_background))
+            setToolbarColor(ContextCompat.getColor(requireContext(), R.color.dark_background))
+            setToolbarWidgetColor(ContextCompat.getColor(requireContext(), R.color.white))
+            setActiveControlsWidgetColor(ContextCompat.getColor(requireContext(), R.color.accent_blue))
             setToolbarTitle("Crop Profile Photo")
         }
         

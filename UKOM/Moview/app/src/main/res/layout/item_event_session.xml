@@ -7,10 +7,10 @@
     android:layout_height="wrap_content"
     android:layout_marginHorizontal="16dp"
     android:layout_marginBottom="12dp"
-    app:cardBackgroundColor="#1A1F29"
+    app:cardBackgroundColor="@color/dark_surface"
     app:cardCornerRadius="16dp"
     app:cardElevation="0dp"
-    app:strokeColor="#2A2F39"
+    app:strokeColor="@color/input_border"
     app:strokeWidth="1dp">
 
     <LinearLayout
@@ -83,7 +83,7 @@
                         android:layout_width="14dp"
                         android:layout_height="14dp"
                         android:src="@drawable/ic_info_circle"
-                        app:tint="#F0A020" />
+                        app:tint="@color/orange" />
 
                     <TextView
                         android:layout_width="0dp"
@@ -91,7 +91,7 @@
                         android:layout_marginStart="6dp"
                         android:layout_weight="1"
                         android:text="Ada pengecekan KTP sebelum masuk."
-                        android:textColor="#F0A020"
+                        android:textColor="@color/orange"
                         android:textSize="11sp" />
                 </LinearLayout>
 
@@ -137,7 +137,7 @@
             android:layout_width="match_parent"
             android:layout_height="1dp"
             android:layout_marginTop="14dp"
-            android:background="#2A2F39" />
+            android:background="@color/input_border" />
 
         <LinearLayout
             android:id="@+id/layout_price_row"

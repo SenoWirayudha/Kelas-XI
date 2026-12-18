@@ -65,7 +65,7 @@
                 android:id="@+id/card_watched"
                 android:layout_width="56dp"
                 android:layout_height="56dp"
-                app:cardBackgroundColor="#1E2530"
+                app:cardBackgroundColor="@color/dark_card"
                 app:cardCornerRadius="28dp"
                 app:cardElevation="0dp"
                 app:strokeWidth="2dp"
@@ -104,7 +104,7 @@
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="56dp"
                 android:layout_height="56dp"
-                app:cardBackgroundColor="#1E2530"
+                app:cardBackgroundColor="@color/dark_card"
                 app:cardCornerRadius="28dp"
                 app:cardElevation="0dp">
 
@@ -139,7 +139,7 @@
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="56dp"
                 android:layout_height="56dp"
-                app:cardBackgroundColor="#1E2530"
+                app:cardBackgroundColor="@color/dark_card"
                 app:cardCornerRadius="28dp"
                 app:cardElevation="0dp">
 
@@ -169,7 +169,7 @@
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:layout_marginTop="24dp"
-        android:background="#2E3A47" />
+        android:background="@color/input_border" />
 
     <!-- Rate This Film -->
     <TextView
@@ -420,7 +420,7 @@
         android:textColor="@color/text_primary"
         android:textStyle="bold"
         android:textSize="13sp"
-        android:backgroundTint="#2E3A47"
+        android:backgroundTint="@color/input_border"
         android:paddingVertical="10dp"
         app:cornerRadius="8dp" />
 

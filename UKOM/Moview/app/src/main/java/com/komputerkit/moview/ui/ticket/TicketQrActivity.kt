@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.isVisible
@@ -75,7 +76,6 @@ class TicketQrActivity : AppCompatActivity() {
         private const val CARD_WIDTH = 1066
         private const val CARD_HEIGHT = 1350
         private const val CARD_CENTER_X = 585f
-        private val CARD_COLOR = Color.parseColor("#0E1525")
 
         // Audience/seat strip (res/drawable-nodpi/ticket_seats_strip.png, already cropped to
         // 1080x213). Stretched over the bottom of the canvas at 58% opacity.
@@ -458,7 +458,7 @@ class TicketQrActivity : AppCompatActivity() {
         val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
         // 1. Card body
-        fill.color = CARD_COLOR
+        fill.color = ContextCompat.getColor(this, R.color.dark_card)
         canvas.drawRect(CARD_LEFT, CARD_TOP, CARD_RIGHT, CARD_BOTTOM, fill)
 
         // 2. Audience / seats strip at the bottom, 58% opacity
@@ -598,7 +598,9 @@ class TicketQrActivity : AppCompatActivity() {
 
     private fun drawSeats(canvas: Canvas, seats: List<String>, labelPaint: Paint) {
         val rows = seats.chunked(PILLS_PER_ROW)
-        val pillFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CARD_COLOR }
+        val pillFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ContextCompat.getColor(this@TicketQrActivity, R.color.dark_card)
+        }
         val pillText = textPaint(VALUE_SIZE, weight = 700, align = Paint.Align.CENTER)
         val rowPitch = PILL_HEIGHT + PILL_GAP
 

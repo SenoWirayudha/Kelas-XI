@@ -9,7 +9,7 @@
     android:id="@+id/toolbar_formatting"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="#0D1117"
+    android:background="@color/dark_surface"
     android:gravity="start|center_vertical"
     android:orientation="horizontal"
     android:padding="8dp">

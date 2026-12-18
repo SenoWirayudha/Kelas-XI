@@ -89,7 +89,7 @@
             android:layout_width="18dp"
             android:layout_height="18dp"
             android:src="@drawable/ic_info"
-            app:tint="#4A90E2"
+            app:tint="@color/accent_blue"
             android:layout_marginEnd="10dp" />
 
         <TextView
@@ -230,7 +230,7 @@
         <View
             android:layout_width="240dp"
             android:layout_height="2dp"
-            android:background="#3A3F49"
+            android:background="@color/input_border"
             android:layout_gravity="center" />
 
         <TextView
@@ -327,7 +327,7 @@
             android:textStyle="bold"
             android:letterSpacing="0.08"
             android:enabled="false"
-            app:backgroundTint="#252A34"
+            app:backgroundTint="@color/dark_surface"
             app:cornerRadius="12dp" />
     </LinearLayout>
 

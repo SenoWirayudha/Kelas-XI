@@ -139,7 +139,7 @@
                 android:contentDescription="Dipin ke profil"
                 android:src="@drawable/ic_pin"
                 android:visibility="gone"
-                app:tint="@color/accent_gold"
+                app:tint="@color/star_rating"
                 tools:visibility="visible" />
 
             <LinearLayout

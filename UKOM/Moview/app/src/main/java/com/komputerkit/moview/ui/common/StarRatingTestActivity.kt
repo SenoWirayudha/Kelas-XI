@@ -8,6 +8,8 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.content.ContextCompat
+import com.komputerkit.moview.R
 import com.komputerkit.moview.util.showSnackbar
 import com.komputerkit.moview.util.SnackbarType
 
@@ -18,7 +20,7 @@ class StarRatingTestActivity : Activity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFF141414.toInt())
+            setBackgroundColor(ContextCompat.getColor(this@StarRatingTestActivity, R.color.dark_background))
             setPadding(dp(24), dp(24), dp(24), dp(24))
         }
 
@@ -50,7 +52,10 @@ class StarRatingTestActivity : Activity() {
             val stars = StarRatingView(this).apply {
                 starSizeDp = 28f
                 starGapDp = 3f
-                setColors(0xFF4CAF50.toInt(), 0xFF4A463F.toInt())
+                setColors(
+                    ContextCompat.getColor(this@StarRatingTestActivity, R.color.star_rating),
+                    ContextCompat.getColor(this@StarRatingTestActivity, R.color.star_rating_empty)
+                )
                 this.rating = rating
             }
             row.addView(label, rowParams())
@@ -74,14 +79,17 @@ class StarRatingTestActivity : Activity() {
         val editableStars = StarRatingView(this).apply {
             starSizeDp = 40f
             starGapDp = 4f
-            setColors(0xFF4CAF50.toInt(), 0xFF4A463F.toInt())
+            setColors(
+                ContextCompat.getColor(this@StarRatingTestActivity, R.color.star_rating),
+                ContextCompat.getColor(this@StarRatingTestActivity, R.color.star_rating_empty)
+            )
             setEditable(true) { value ->
                 toast("Rated: $value")
             }
         }
         val editableValue = TextView(this).apply {
             text = "0.0"
-            setTextColor(0xFFE8B84B.toInt())
+            setTextColor(ContextCompat.getColor(this@StarRatingTestActivity, R.color.star_rating))
             textSize = 14f
             setPadding(dp(16), 0, 0, 0)
         }

@@ -238,6 +238,10 @@ class OrderSummaryActivity : AppCompatActivity() {
             "http://${ServerConfig.HOST}:8000/api/"
         }
 
+        val accentHex = String.format(
+            "#%06X",
+            0xFFFFFF and ContextCompat.getColor(this, R.color.accent_blue)
+        )
         SdkUIFlowBuilder.init()
             .setClientKey(clientKey)
             .setContext(applicationContext)
@@ -249,9 +253,9 @@ class OrderSummaryActivity : AppCompatActivity() {
             })
             .setColorTheme(
                 CustomColorTheme(
-                    "#4A4CE8",
-                    "#4A4CE8",
-                    "#4A4CE8"
+                    accentHex,
+                    accentHex,
+                    accentHex
                 )
             )
             .enableLog(true)

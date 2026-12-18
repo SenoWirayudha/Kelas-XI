@@ -4,7 +4,7 @@
     cinema schedule screen.
 
     Styled after the Watched / Reviews / Lists stat cards on film detail:
-    dark surface fill (@color/dark_surface), the same 1dp #2E3A47 border and the
+    dark surface fill (@color/dark_surface), the same 1dp @color/input_border border and the
     same 8dp radius. Compact: 36dp tall, wrap content, 14dp horizontal padding.
     No solid accent fill and no accent outline.
 -->
@@ -19,7 +19,7 @@
     app:cardCornerRadius="8dp"
     app:cardElevation="0dp"
     app:rippleColor="@color/toggle_active_badge"
-    app:strokeColor="#2E3A47"
+    app:strokeColor="@color/input_border"
     app:strokeWidth="1dp">
 
     <LinearLayout

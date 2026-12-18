@@ -92,8 +92,8 @@ class DiaryAdapter(
                 starGapDp = 0f
                 displayMode = true
                 setColors(
-                    ContextCompat.getColor(binding.root.context, R.color.star_green),
-                    ContextCompat.getColor(binding.root.context, R.color.star_green_empty)
+                    ContextCompat.getColor(binding.root.context, R.color.star_rating),
+                    ContextCompat.getColor(binding.root.context, R.color.star_rating_empty)
                 )
                 rating = entry.rating
             }

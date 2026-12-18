@@ -124,7 +124,7 @@ private fun showAppSnackbar(
     snackbarView.layoutParams = params
 
     val bgColor = when (type) {
-        SnackbarType.SUCCESS -> ContextCompat.getColor(anchor.context, R.color.star_green)
+        SnackbarType.SUCCESS -> ContextCompat.getColor(anchor.context, R.color.success_green)
         SnackbarType.ERROR   -> ContextCompat.getColor(anchor.context, R.color.red)
         SnackbarType.INFO    -> ContextCompat.getColor(anchor.context, R.color.accent_blue)
     }

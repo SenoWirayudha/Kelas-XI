@@ -985,7 +985,7 @@
                         android:layout_height="20dp"
                         android:contentDescription="Log Out"
                         android:src="@drawable/ic_logout"
-                        app:tint="#FF5252" />
+                        app:tint="@color/red" />
 
                     <TextView
                         android:layout_width="0dp"
@@ -993,7 +993,7 @@
                         android:layout_marginStart="12dp"
                         android:layout_weight="1"
                         android:text="Log Out"
-                        android:textColor="#FF5252"
+                        android:textColor="@color/red"
                         android:textSize="14sp"
                         android:textStyle="bold" />
                 </LinearLayout>
@@ -1024,7 +1024,7 @@
                         android:layout_height="20dp"
                         android:contentDescription="Delete Account"
                         android:src="@drawable/ic_close"
-                        app:tint="#FF5252" />
+                        app:tint="@color/red" />
 
                     <TextView
                         android:layout_width="0dp"
@@ -1032,7 +1032,7 @@
                         android:layout_marginStart="12dp"
                         android:layout_weight="1"
                         android:text="Hapus Akun"
-                        android:textColor="#FF5252"
+                        android:textColor="@color/red"
                         android:textSize="14sp"
                         android:textStyle="bold" />
                 </LinearLayout>

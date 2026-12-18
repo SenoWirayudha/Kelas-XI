@@ -253,7 +253,7 @@ class EventSessionAdapter(
             val context = binding.root.context
             val accent = ContextCompat.getColor(context, R.color.accent_blue)
             // The card's own background, so the fill looks opaque while it blends in.
-            val cardBase = Color.parseColor("#1A1F29")
+            val cardBase = ContextCompat.getColor(context, R.color.dark_surface)
             val density = context.resources.displayMetrics.density
 
             binding.btnSelect.backgroundTintList =

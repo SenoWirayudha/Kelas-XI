@@ -7,6 +7,8 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.View
+import androidx.core.content.ContextCompat
+import com.komputerkit.moview.R
 import com.komputerkit.moview.ui.cinema.model.Seat
 import com.komputerkit.moview.ui.cinema.model.SeatStatus
 import kotlin.math.max
@@ -32,35 +34,38 @@ class SeatMiniMapView @JvmOverloads constructor(
     private var verticalExtentPx: Int = 1
 
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#161A22")
+        color = ContextCompat.getColor(context, R.color.dark_background)
         style = Paint.Style.FILL
     }
 
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#554A4F5C")
+        color = ContextCompat.getColor(context, R.color.input_border)
         style = Paint.Style.STROKE
         strokeWidth = dp(1f)
     }
 
     private val bookedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#1A1F29")
+        color = ContextCompat.getColor(context, R.color.dark_surface)
         style = Paint.Style.FILL
     }
 
     private val selectedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#4A4CE8")
+        color = ContextCompat.getColor(context, R.color.accent_blue)
         style = Paint.Style.FILL
     }
 
     private val unavailablePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#2A2F38")
+        color = ContextCompat.getColor(context, R.color.dark_card)
         style = Paint.Style.FILL
     }
 
     private val typePaintCache = HashMap<String, Paint>()
 
     private val viewportPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#22FFFFFF")
+        color = androidx.core.graphics.ColorUtils.setAlphaComponent(
+            ContextCompat.getColor(context, R.color.white),
+            0x22
+        )
         style = Paint.Style.STROKE
         strokeWidth = dp(1.5f)
     }
@@ -218,7 +223,7 @@ class SeatMiniMapView @JvmOverloads constructor(
                 val parsed = try {
                     Color.parseColor(if (hex.startsWith("#")) hex else "#$hex")
                 } catch (_: IllegalArgumentException) {
-                    Color.parseColor("#3A3F49")
+                    ContextCompat.getColor(context, R.color.input_border)
                 }
                 color = parsed
                 style = Paint.Style.FILL

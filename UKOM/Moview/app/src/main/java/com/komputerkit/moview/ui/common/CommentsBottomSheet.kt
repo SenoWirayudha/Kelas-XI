@@ -141,8 +141,8 @@ class CommentsBottomSheet(
         }
         sheet.swipeRefresh.setColorSchemeResources(
             R.color.accent_blue,
-            R.color.pink_like,
-            R.color.star_yellow
+            R.color.red,
+            R.color.orange
         )
 
         sheet.btnClose.setOnClickListener { sheetDialog.dismiss() }
@@ -206,7 +206,7 @@ class CommentsBottomSheet(
                 dialogBinding.tvCharCount.text = "$length/500"
                 dialogBinding.tvCharCount.setTextColor(
                     if (length > 450) {
-                        fragment.requireContext().getColor(R.color.pink_like)
+                        fragment.requireContext().getColor(R.color.red)
                     } else {
                         fragment.requireContext().getColor(R.color.text_secondary)
                     }

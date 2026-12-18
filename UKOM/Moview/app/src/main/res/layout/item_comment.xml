@@ -117,14 +117,14 @@
             android:layout_height="16dp"
             android:contentDescription="Like"
             android:src="@drawable/ic_heart_outline"
-            app:tint="@color/text_secondary" />
+            app:tint="@color/liked_color" />
 
         <TextView
             android:id="@+id/tv_like_count"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="3dp"
-            android:textColor="@color/text_secondary"
+            android:textColor="@color/liked_color"
             android:textSize="11sp"
             tools:text="45" />
     </LinearLayout>

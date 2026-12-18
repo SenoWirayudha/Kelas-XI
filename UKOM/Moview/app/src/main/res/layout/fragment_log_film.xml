@@ -181,7 +181,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="6dp"
                     android:layout_weight="1"
-                    app:cardBackgroundColor="#1A2536"
+                    app:cardBackgroundColor="@color/dark_surface"
                     app:cardCornerRadius="6dp"
                     app:cardElevation="0dp">
 
@@ -254,7 +254,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"
                     android:layout_weight="1"
-                    app:cardBackgroundColor="#1A2536"
+                    app:cardBackgroundColor="@color/dark_surface"
                     app:cardCornerRadius="6dp"
                     app:cardElevation="0dp">
 
@@ -323,7 +323,7 @@
                 android:layout_marginStart="20dp"
                 android:layout_marginTop="10dp"
                 android:layout_marginEnd="20dp"
-                app:cardBackgroundColor="#1A2536"
+                app:cardBackgroundColor="@color/dark_surface"
                 app:cardCornerRadius="8dp"
                 app:cardElevation="0dp">
 
@@ -350,7 +350,7 @@
                         android:minHeight="150dp"
                         android:padding="12dp"
                         android:textColor="@color/text_primary"
-                        android:textColorHint="#8899AA"
+                        android:textColorHint="@color/text_secondary"
                         android:textSize="13sp" />
                 </LinearLayout>
             </androidx.cardview.widget.CardView>

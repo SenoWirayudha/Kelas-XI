@@ -98,7 +98,7 @@
                     android:layout_marginStart="6dp"
                     android:src="@drawable/ic_heart_filled"
                     android:visibility="gone"
-                    app:tint="@color/pink_like"
+                    app:tint="@color/liked_color"
                     android:contentDescription="Liked" />
 
                 <ImageView

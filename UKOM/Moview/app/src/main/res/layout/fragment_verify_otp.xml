@@ -54,7 +54,7 @@
             android:layout_marginBottom="@dimen/auth_caption_margin_bottom"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="#B3FFFFFF"
+            android:textColor="@color/text_secondary"
             android:textSize="9sp"
             android:visibility="gone"
             app:layout_constraintBottom_toBottomOf="@id/guideline_hero"

@@ -6,7 +6,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginEnd="12dp"
-    app:cardBackgroundColor="#132241"
+    app:cardBackgroundColor="@color/dark_card"
     app:cardCornerRadius="12dp"
     app:cardElevation="0dp"
     app:strokeWidth="0dp">
@@ -25,7 +25,7 @@
                 android:id="@+id/iv_banner"
                 android:layout_width="0dp"
                 android:layout_height="0dp"
-                android:background="#1B2E52"
+                android:background="@color/dark_surface"
                 android:contentDescription="@null"
                 android:scaleType="centerCrop"
                 app:layout_constraintDimensionRatio="2.4:1"
@@ -80,7 +80,7 @@
                 android:layout_marginTop="4dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="#C9D4E8"
+                android:textColor="@color/text_secondary"
                 android:textSize="12sp"
                 tools:text="27 Desember 2026 - 30 Desember 2026" />
 
@@ -91,7 +91,7 @@
                 android:layout_marginTop="4dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="#C9D4E8"
+                android:textColor="@color/text_secondary"
                 android:textSize="12sp"
                 tools:text="Grand Indonesia CGV" />
 
@@ -117,7 +117,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="8dp"
                     android:text="Mulai Dari"
-                    android:textColor="#A9B6CC"
+                    android:textColor="@color/text_secondary"
                     android:textSize="10sp" />
 
                 <TextView
@@ -139,7 +139,7 @@
                     android:layout_weight="1"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:textColor="#C9D4E8"
+                    android:textColor="@color/text_secondary"
                     android:textSize="12sp"
                     android:visibility="gone"
                     tools:text="Dibuka mulai 8 November jam 00.00" />
@@ -154,7 +154,7 @@
                     android:maxLines="1"
                     android:fontFamily="@font/font_family_inter"
                     android:text="Event telah berakhir"
-                    android:textColor="#A9B6CC"
+                    android:textColor="@color/text_secondary"
                     android:textSize="12sp"
                     android:visibility="gone" />
 

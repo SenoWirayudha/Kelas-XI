@@ -220,10 +220,10 @@ class SeatSelectionActivity : AppCompatActivity() {
             try {
                 Color.parseColor("#$value")
             } catch (_: IllegalArgumentException) {
-                Color.parseColor("#64748B")
+                ContextCompat.getColor(this, R.color.text_secondary)
             }
         } else {
-            Color.parseColor("#64748B")
+            ContextCompat.getColor(this, R.color.text_secondary)
         }
     }
 
@@ -301,7 +301,8 @@ class SeatSelectionActivity : AppCompatActivity() {
         )
         binding.btnOrderSummary.backgroundTintList =
             android.content.res.ColorStateList.valueOf(
-                if (active) 0xFF4A4CE8.toInt() else 0xFF252A34.toInt()
+                if (active) ContextCompat.getColor(this, R.color.accent_blue)
+                else ContextCompat.getColor(this, R.color.dark_surface)
             )
     }
 

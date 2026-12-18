@@ -142,10 +142,10 @@ class SeatAdapter(
             try {
                 Color.parseColor("#$value")
             } catch (_: IllegalArgumentException) {
-                Color.parseColor("#64748B")
+                colorTextSecondary ?: Color.GRAY
             }
         } else {
-            Color.parseColor("#64748B")
+            colorTextSecondary ?: Color.GRAY
         }
     }
 

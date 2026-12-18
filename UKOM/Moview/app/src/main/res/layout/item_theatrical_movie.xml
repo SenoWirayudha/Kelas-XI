@@ -76,7 +76,7 @@
                     android:scaleType="centerCrop"
                     android:contentDescription="Country flag"
                     app:shapeAppearanceOverlay="@style/CircleImageView"
-                    app:strokeColor="#2E3A47"
+                    app:strokeColor="@color/input_border"
                     app:strokeWidth="1dp" />
 
                 <TextView

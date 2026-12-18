@@ -437,7 +437,7 @@ class MainActivity : AppCompatActivity() {
             @Suppress("DEPRECATION")
             window.statusBarColor = ContextCompat.getColor(this, R.color.dark_background)
             @Suppress("DEPRECATION")
-            window.navigationBarColor = ContextCompat.getColor(this, R.color.dark_background)
+            window.navigationBarColor = ContextCompat.getColor(this, R.color.black)
         }
         // A stale translation would keep the bar off its constraint; it is never
         // animated by us, so resetting is safe.
@@ -741,7 +741,7 @@ class MainActivity : AppCompatActivity() {
             badge.number = count
             // Same colour as the active like button/icon, so an unread
             // notification reads like the rest of the app's "active" accents.
-            badge.backgroundColor = androidx.core.content.ContextCompat.getColor(this, R.color.pink_like)
+            badge.backgroundColor = androidx.core.content.ContextCompat.getColor(this, R.color.liked_color)
             badge.isVisible = true
         } else {
             binding.bottomNavigation.removeBadge(R.id.navigation_notification)

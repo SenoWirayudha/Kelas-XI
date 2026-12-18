@@ -6,6 +6,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.View
+import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import com.komputerkit.moview.R
 
@@ -24,15 +25,15 @@ class RatingDistributionChart @JvmOverloads constructor(
     private val values = IntArray(10)
 
     private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = DEFAULT_BAR_COLOR
+        color = ContextCompat.getColor(context, R.color.star_rating)
         style = Paint.Style.FILL
     }
     private val baselinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = DEFAULT_BASELINE_COLOR
+        color = ContextCompat.getColor(context, R.color.input_border)
         strokeWidth = dp(1f)
     }
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = DEFAULT_LABEL_COLOR
+        color = ContextCompat.getColor(context, R.color.text_secondary)
         textAlign = Paint.Align.CENTER
         textSize = dp(10f)
         typeface = ResourcesCompat.getFont(context, R.font.font_family_inter)
@@ -99,9 +100,4 @@ class RatingDistributionChart @JvmOverloads constructor(
 
     private fun dp(value: Float): Float = value * resources.displayMetrics.density
 
-    companion object {
-        private const val DEFAULT_BAR_COLOR = 0xFF1E88E5.toInt()
-        private const val DEFAULT_BASELINE_COLOR = 0xFF2E3A47.toInt()
-        private const val DEFAULT_LABEL_COLOR = 0xFF8A94A6.toInt()
-    }
 }

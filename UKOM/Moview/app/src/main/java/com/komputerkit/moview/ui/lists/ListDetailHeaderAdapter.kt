@@ -113,10 +113,16 @@ class ListDetailHeaderAdapter(
             binding.ivLike.imageTintList = ColorStateList.valueOf(
                 ContextCompat.getColor(
                     binding.root.context,
-                    if (likedByViewer) R.color.red else R.color.text_secondary
+                    if (likedByViewer) R.color.liked_color else R.color.text_secondary
                 )
             )
             binding.tvLikeCount.text = likeCount.toString()
+            binding.tvLikeCount.setTextColor(
+                ContextCompat.getColor(
+                    binding.root.context,
+                    if (likedByViewer) R.color.liked_color else R.color.text_secondary
+                )
+            )
             binding.tvCommentCount.text = commentCount.toString()
 
             // Whole icon + count is the touch target (40dp tall), not just the

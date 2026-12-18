@@ -86,7 +86,7 @@ object WindowInsetsHelper {
         controller.isAppearanceLightStatusBars = false
         if (includeNavigationBar) {
             @Suppress("DEPRECATION")
-            window.navigationBarColor = ContextCompat.getColor(activity, R.color.dark_background)
+            window.navigationBarColor = ContextCompat.getColor(activity, R.color.black)
             controller.isAppearanceLightNavigationBars = false
         }
     }

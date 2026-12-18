@@ -11,6 +11,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
 import android.view.View
+import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.drawable.toBitmap
@@ -36,18 +37,25 @@ import kotlin.math.roundToInt
  */
 class PosterCompositor(
     private val context: Context,
-    private val colors: Colors = Colors()
+    private val colors: Colors = Colors(context)
 ) {
 
     data class Colors(
-        val starFilled: Int = Color.parseColor("#3663C4"),
-        val starEmpty: Int = Color.parseColor("#4A4A4A"),
+        val starFilled: Int,
+        val starEmpty: Int,
         val stroke: Int = Color.parseColor("#727272"),
         val byLine: Int = Color.parseColor("#D9D9D9"),
         val textPrimary: Int = Color.WHITE,
         val glow: Int = Color.BLACK,
         val panelFallback: Int = Color.parseColor("#1E2530")
-    )
+    ) {
+        /** Star colors come from the shared app resources (preview + shared poster). */
+        constructor(context: Context) : this(
+            starFilled = ContextCompat.getColor(context, R.color.star_rating),
+            starEmpty = ContextCompat.getColor(context, R.color.star_rating_empty),
+            panelFallback = ContextCompat.getColor(context, R.color.dark_card)
+        )
+    }
 
     data class PosterContent(
         val backdrops: List<Bitmap?>,

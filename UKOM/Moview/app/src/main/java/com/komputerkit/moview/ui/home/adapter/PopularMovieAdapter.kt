@@ -31,8 +31,8 @@ class PopularMovieAdapter(
                 starSizeDp = 10f
                 starGapDp = 0f
                 setColors(
-                    ContextCompat.getColor(itemView.context, R.color.star_green),
-                    ContextCompat.getColor(itemView.context, R.color.star_green_empty)
+                    ContextCompat.getColor(itemView.context, R.color.star_rating),
+                    ContextCompat.getColor(itemView.context, R.color.star_rating_empty)
                 )
             }
             starRating.rating = movie.averageRating ?: 0f

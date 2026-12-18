@@ -70,7 +70,7 @@
                 android:src="@drawable/ic_heart_filled"
                 android:contentDescription="Liked"
                 android:visibility="gone"
-                app:tint="@color/pink_like" />
+                app:tint="@color/liked_color" />
 
             <!-- Review Icon (aligned with stars) -->
             <ImageView

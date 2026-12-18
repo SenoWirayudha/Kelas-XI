@@ -301,8 +301,8 @@ class FilterSheetDialog(
             updateApplyState()
         }
 
-        val activeColor = ContextCompat.getColor(context, R.color.star_green)
-        val emptyColor = ContextCompat.getColor(context, R.color.text_secondary)
+        val activeColor = ContextCompat.getColor(context, R.color.star_rating)
+        val emptyColor = ContextCompat.getColor(context, R.color.star_rating_empty)
         listOf(binding.starRatingExact, binding.starRatingMin, binding.starRatingMax)
             .forEach { stars ->
                 // 1.5x the previous 30dp so the picker is easy to read, still fits small screens.

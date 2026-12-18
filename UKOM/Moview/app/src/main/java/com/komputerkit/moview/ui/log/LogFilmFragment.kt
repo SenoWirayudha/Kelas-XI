@@ -468,8 +468,8 @@ class LogFilmFragment : Fragment() {
             starSizeDp = 44f
             starGapDp = 4f
             setColors(
-                ContextCompat.getColor(requireContext(), R.color.star_green),
-                ContextCompat.getColor(requireContext(), R.color.text_secondary)
+                ContextCompat.getColor(requireContext(), R.color.star_rating),
+                ContextCompat.getColor(requireContext(), R.color.star_rating_empty)
             )
             setEditable(true) { newRating ->
                 currentRating = newRating
@@ -481,7 +481,7 @@ class LogFilmFragment : Fragment() {
     private fun updateLikedButton(isLiked: Boolean) {
         if (isLiked) {
             binding.btnLiked.setCardBackgroundColor(
-                ContextCompat.getColor(requireContext(), R.color.pink_like)
+                ContextCompat.getColor(requireContext(), R.color.liked_color)
             )
             binding.ivLikedIcon.setImageResource(R.drawable.ic_heart)
             binding.ivLikedIcon.setColorFilter(

@@ -21,7 +21,7 @@
             android:layout_gravity="center"
             app:cardCornerRadius="10dp"
             app:cardElevation="0dp"
-            app:cardBackgroundColor="#1A1F2E">
+            app:cardBackgroundColor="@color/dark_surface">
 
             <com.google.android.material.imageview.ShapeableImageView
                 android:id="@+id/iv_theater_logo"
@@ -45,7 +45,7 @@
             android:layout_marginBottom="-2dp"
             app:cardCornerRadius="4dp"
             app:cardElevation="1dp"
-            app:cardBackgroundColor="#FF6B35">
+            app:cardBackgroundColor="@color/orange">
 
             <TextView
                 android:id="@+id/tv_status_badge"

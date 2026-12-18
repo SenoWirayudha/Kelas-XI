@@ -137,8 +137,8 @@ class ReviewDetailFragment : Fragment() {
                     starGapDp = 0f
                     displayMode = true
                     setColors(
-                        ContextCompat.getColor(binding.root.context, R.color.star_green),
-                        ContextCompat.getColor(binding.root.context, R.color.star_green_empty)
+                        ContextCompat.getColor(binding.root.context, R.color.star_rating),
+                        ContextCompat.getColor(binding.root.context, R.color.star_rating_empty)
                     )
                 }
                 binding.starRating.rating = review.rating
@@ -180,10 +180,12 @@ class ReviewDetailFragment : Fragment() {
         viewModel.isLiked.observe(viewLifecycleOwner) { isLiked ->
             if (isLiked) {
                 binding.ivLikeIcon.setImageResource(R.drawable.ic_heart_filled)
-                binding.ivLikeIcon.setColorFilter(requireContext().getColor(R.color.pink_like))
+                binding.ivLikeIcon.setColorFilter(requireContext().getColor(R.color.liked_color))
+                binding.tvLikeCount.setTextColor(requireContext().getColor(R.color.liked_color))
             } else {
                 binding.ivLikeIcon.setImageResource(R.drawable.ic_heart_outline)
                 binding.ivLikeIcon.setColorFilter(requireContext().getColor(R.color.text_secondary))
+                binding.tvLikeCount.setTextColor(requireContext().getColor(R.color.text_secondary))
             }
         }
 

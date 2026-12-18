@@ -46,8 +46,8 @@ class FilmGridAdapter(
                 starGapDp = 0f
                 displayMode = true
                 setColors(
-                    ContextCompat.getColor(context, R.color.star_green),
-                    ContextCompat.getColor(context, R.color.star_green_empty)
+                    ContextCompat.getColor(context, R.color.star_rating),
+                    ContextCompat.getColor(context, R.color.star_rating_empty)
                 )
             }
         }
