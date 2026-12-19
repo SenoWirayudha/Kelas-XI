@@ -10,6 +10,7 @@ use App\Models\Person;
 use App\Models\Rating;
 use App\Models\Review;
 use App\Services\AvailabilityResolver;
+use App\Support\MediaPath;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -18,36 +19,78 @@ class MovieApiController extends Controller
     /**
      * GET /api/v1/auth-hero-credits
      *
-     * Title + year for the static hero images on the auth pages (Login,
-     * Register, Forgot Password). The movie ids come from env config so the
-     * same credit is shown to everyone (the hero images are hardcoded).
+     * Backdrop + caption ("Scene from [Title] ([Year])") for the hero images on
+     * the auth pages (Login, Register, Forgot Password, Verify OTP).
+     *
+     * Register / Forgot / OTP each point at a specific `movie_media` backdrop
+     * row (media_type = backdrop) by its id; the film (title + year) is the
+     * owner of that backdrop. TMDB backdrops are served at w1280 (HD).
      */
     public function authHeroCredits()
     {
-        $pages = [
-            'login' => (int) config('services.auth_hero.login_movie_id'),
-            'register' => (int) config('services.auth_hero.register_movie_id'),
-            'forgot' => (int) config('services.auth_hero.forgot_movie_id'),
+        $loginMovieId = (int) config('services.auth_hero.login_movie_id');
+
+        $data = [
+            'login' => $this->authHeroCredit(null, $loginMovieId),
+            'register' => $this->authHeroCredit((int) config('services.auth_hero.register_backdrop_id')),
+            'forgot' => $this->authHeroCredit((int) config('services.auth_hero.forgot_backdrop_id')),
+            'otp' => $this->authHeroCredit((int) config('services.auth_hero.otp_backdrop_id')),
         ];
-
-        $data = [];
-        foreach ($pages as $page => $movieId) {
-            $movie = $movieId > 0 ? Movie::find($movieId) : null;
-
-            // Same source of truth as the film cards/detail: the admin-entered year.
-            $year = $movie?->release_year;
-
-            $data[$page] = [
-                'movie_id' => $movie?->id,
-                'title' => $movie?->title,
-                'year' => $year,
-            ];
-        }
 
         return response()->json([
             'success' => true,
             'data' => $data,
         ]);
+    }
+
+    /**
+     * One auth hero entry. When $backdropId is given, the backdrop row (and
+     * its film) is read from movie_media; otherwise the film is looked up by
+     * movie id (Login). Returns all-null fields when the row does not exist.
+     *
+     * @return array{movie_id:?int,backdrop_id:?int,title:?string,year:?int,backdrop_url:?string}
+     */
+    private function authHeroCredit(?int $backdropId, ?int $movieId = null): array
+    {
+        $media = $backdropId > 0
+            ? DB::table('movie_media')
+                ->where('id', $backdropId)
+                ->where('media_type', 'backdrop')
+                ->first()
+            : null;
+
+        $movie = $media
+            ? Movie::find($media->movie_id)
+            : ($movieId > 0 ? Movie::find($movieId) : null);
+
+        $path = $media->media_path ?? $movie?->default_backdrop_path;
+
+        return [
+            'movie_id' => $movie?->id,
+            'backdrop_id' => $media->id ?? null,
+            'title' => $movie?->title,
+            // Same source of truth as the film cards/detail: the admin-entered year.
+            'year' => $movie?->release_year,
+            'backdrop_url' => $path ? $this->authHeroBackdropUrl($path) : null,
+        ];
+    }
+
+    /**
+     * HD URL for a hero backdrop path: TMDB image URLs at any size are bumped
+     * to w1280; locally uploaded files resolve to their storage URL.
+     */
+    private function authHeroBackdropUrl(string $path): ?string
+    {
+        $path = trim($path);
+        if ($path === '') {
+            return null;
+        }
+
+        if (preg_match('#^(https?://image\.tmdb\.org/t/p/)[^/]+/(.+)$#i', $path, $m)) {
+            return $m[1] . 'w1280/' . $m[2];
+        }
+
+        return MediaPath::url($path);
     }
 
     private function topFilmIdsThisWeek(int $limit, int $offset = 0)

@@ -7,6 +7,7 @@ import com.komputerkit.moview.data.api.DeleteAccountOtpRequest
 import com.komputerkit.moview.data.api.DeleteAccountRequest
 import com.komputerkit.moview.data.api.ForgotPasswordRequest
 import com.komputerkit.moview.data.api.GoogleLoginRequest
+import com.komputerkit.moview.data.api.LoginHistoryDto
 import com.komputerkit.moview.data.api.LoginRequest
 import com.komputerkit.moview.data.api.RegisterRequest
 import com.komputerkit.moview.data.api.ResendOtpRequest
@@ -205,6 +206,21 @@ class AuthRepository {
         }
     }
     
+    /** Riwayat Login: the signed-in user's 20 newest successful logins (newest first). */
+    suspend fun getLoginHistory(): Result<List<LoginHistoryDto>> = withContext(Dispatchers.IO) {
+        try {
+            val response = apiService.getLoginHistory()
+            if (response.success) {
+                Result.success(response.data?.history ?: emptyList())
+            } else {
+                Result.failure(Exception(response.message ?: "Gagal memuat riwayat login"))
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            Result.failure(e)
+        }
+    }
+
     suspend fun googleLogin(email: String, displayName: String, googleId: String): Result<LoginData> = withContext(Dispatchers.IO) {
         try {
             val request = GoogleLoginRequest(email, displayName, googleId)

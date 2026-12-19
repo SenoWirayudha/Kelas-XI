@@ -50,8 +50,11 @@ class SignUpFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        // Hero image: same bundled Wildwood backdrop as Login (no network request).
-        binding.ivHero.setImageResource(R.drawable.auth_backdrop_wildwood)
+        // Hero: bundled placeholder instantly, then the register film's backdrop
+        // (database id -> TMDB w1280) + its "Scene from ..." caption.
+        viewLifecycleOwner.lifecycleScope.launch {
+            AuthHero.load(binding.ivHero, binding.tvHeroCredit, AuthHero.PAGE_REGISTER)
+        }
         adjustHeroGuideline()
 
         setupImmersiveStatusBar()

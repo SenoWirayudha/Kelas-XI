@@ -44,8 +44,11 @@ class ForgotPasswordFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        // Hero image: same bundled Wildwood backdrop as Login/Register.
-        binding.ivHero.setImageResource(R.drawable.auth_backdrop_wildwood)
+        // Hero: bundled placeholder instantly, then the forgot-password film's
+        // backdrop (database id -> TMDB w1280) + its "Scene from ..." caption.
+        viewLifecycleOwner.lifecycleScope.launch {
+            AuthHero.load(binding.ivHero, binding.tvHeroCredit, AuthHero.PAGE_FORGOT)
+        }
 
         // Keep the bottom of the page above the navigation bar.
         // The hero itself bleeds behind the status bar (no top padding).

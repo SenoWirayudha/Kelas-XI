@@ -881,6 +881,11 @@ class EditProfileFragment : Fragment() {
             setupChangePasswordSection()
         }
 
+        binding.cardLoginHistory.setOnClickListener {
+            findNavController().navigate(
+                EditProfileFragmentDirections.actionEditProfileToLoginHistory()
+            )
+        }
         binding.cardLogout.setOnClickListener {
             performLogout()
         }

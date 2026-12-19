@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\AdminAuth;
 use App\Models\User;
+use App\Services\LoginHistoryService;
 use App\Services\TurnstileService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -88,6 +89,9 @@ class AuthController extends Controller
 
             return redirect()->route('admin.login');
         }
+
+        // Riwayat Login: web email+password logins are recorded too (never throws).
+        LoginHistoryService::record($request, (int) $user->id, LoginHistoryService::METHOD_EMAIL);
 
         // Replace the login entry in browser history instead of pushing a new one.
         return response()

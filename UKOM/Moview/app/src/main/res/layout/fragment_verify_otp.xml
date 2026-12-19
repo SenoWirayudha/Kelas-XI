@@ -54,10 +54,10 @@
             android:layout_marginBottom="@dimen/auth_caption_margin_bottom"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="Scene from Wildwood (2026)"
             android:textColor="@color/text_secondary"
             android:textSize="9sp"
             android:visibility="visible"
+            tools:text="Scene from The Grand Budapest Hotel (2014)"
             app:layout_constraintBottom_toBottomOf="@id/guideline_hero"
             app:layout_constraintEnd_toEndOf="@id/iv_hero"
             app:layout_constraintHorizontal_bias="0"
@@ -253,23 +253,7 @@
             app:layout_constraintTop_toTopOf="@id/btn_verify"
             tools:visibility="visible" />
 
-        <!-- Turnstile widget for the "kirim ulang kode" request -->
-        <WebView
-            android:id="@+id/web_turnstile"
-            android:layout_width="0dp"
-            android:layout_height="@dimen/auth_turnstile_height"
-            android:layout_marginStart="@dimen/auth_side_margin"
-            android:layout_marginEnd="@dimen/auth_side_margin"
-            android:layout_marginTop="4dp"
-            android:background="@android:color/transparent"
-            android:overScrollMode="never"
-            android:scrollbars="none"
-            android:visibility="gone"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/btn_verify" />
-
-        <!-- Resend (cooldown handled in the fragment) -->
+        <!-- Resend (cooldown handled in the fragment; no CAPTCHA on this screen) -->
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_resend"
             style="@style/Widget.App.Button.TextButton"
@@ -285,7 +269,7 @@
             app:layout_goneMarginTop="4dp"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/web_turnstile" />
+            app:layout_constraintTop_toBottomOf="@id/btn_verify" />
 
     </androidx.constraintlayout.widget.ConstraintLayout>
 

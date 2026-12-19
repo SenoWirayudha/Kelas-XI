@@ -58,6 +58,10 @@ interface MovieApiService {
     
     @GET("me")
     suspend fun getCurrentUser(): ApiResponse<UserInfoDto>
+
+    // Riwayat Login: the signed-in user's 20 newest successful logins.
+    @GET("login-history")
+    suspend fun getLoginHistory(): ApiResponse<LoginHistoryData>
     
     @GET("home")
     suspend fun getHome(): ApiResponse<HomeResponse>

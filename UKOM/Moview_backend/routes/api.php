@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\V1\MovieMediaController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\AccountController;
+use App\Http\Controllers\Api\V1\LoginHistoryController;
 use App\Http\Controllers\Api\V1\ForgotPasswordController;
 use App\Http\Controllers\Api\V1\ProfileController;
 use App\Http\Controllers\Api\V1\UserActivityController;
@@ -34,6 +35,8 @@ Route::prefix('v1')->group(function () {
     Route::post('/google-login', [AuthController::class, 'googleLogin']);
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);
+    // Riwayat Login: own successful logins (20 newest, newest first).
+    Route::get('/login-history', [LoginHistoryController::class, 'index']);
 
     // Password reset (public)
     Route::post('/forgot-password', [ForgotPasswordController::class, 'forgot'])->middleware('throttle:10,1');

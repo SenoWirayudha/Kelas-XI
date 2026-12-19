@@ -478,17 +478,20 @@ data class ForgotPasswordRequest(
     val turnstile_token: String? = null
 )
 
-// Auth hero credits ("Scene from [Title] ([Year])")
+// Auth hero credits ("Scene from [Title] ([Year])") + each page's backdrop URL
+// (database movie backdrop served at TMDB w1280).
 data class AuthHeroCreditsDto(
-    val login: HeroCreditDto?,
-    val register: HeroCreditDto?,
-    val forgot: HeroCreditDto?
+    val login: HeroCreditDto? = null,
+    val register: HeroCreditDto? = null,
+    val forgot: HeroCreditDto? = null,
+    val otp: HeroCreditDto? = null
 )
 
 data class HeroCreditDto(
-    val movie_id: Int?,
-    val title: String?,
-    val year: Int?
+    val movie_id: Int? = null,
+    val title: String? = null,
+    val year: Int? = null,
+    val backdrop_url: String? = null
 )
 
 data class RegisterRequest(
@@ -1261,4 +1264,29 @@ data class AddListCommentRequest(
 data class FlagContentRequest(
     val reason: String? = null,
     val detail: String? = null
+)
+
+/**
+ * One row of GET /login-history: a successful login on the signed-in account.
+ * `is_current` marks the row of the device that is showing the screen.
+ */
+data class LoginHistoryDto(
+    val id: Int = 0,
+    val device_label: String? = null,
+    val ip_address: String? = null,
+    val login_method: String? = null,
+    val created_at: String? = null,
+    /** Epoch milliseconds (server-computed), used for relative time. */
+    val created_at_ts: Long? = null,
+    val is_current: Boolean = false
+)
+
+data class LoginHistoryData(
+    val current_device: CurrentDeviceDto? = null,
+    val history: List<LoginHistoryDto> = emptyList()
+)
+
+data class CurrentDeviceDto(
+    val device_label: String? = null,
+    val ip_address: String? = null
 )

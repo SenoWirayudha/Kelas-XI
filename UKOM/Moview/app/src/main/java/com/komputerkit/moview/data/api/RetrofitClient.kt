@@ -1,5 +1,6 @@
 package com.komputerkit.moview.data.api
 
+import android.os.Build
 import com.komputerkit.moview.util.AuthSession
 import com.komputerkit.moview.util.ErrorBus
 import com.komputerkit.moview.util.ErrorMessage
@@ -53,6 +54,18 @@ object RetrofitClient {
         chain.proceed(request)
     }
 
+    // Identifies the app + phone model to the backend so "Riwayat Login" and
+    // the new-login email can show "Android • Pixel 7" instead of "okhttp/4.x".
+    // Header only — no change to any request/response body.
+    private val deviceUserAgentInterceptor = Interceptor { chain ->
+        val model = Build.MODEL?.takeIf { it.isNotBlank() } ?: "Android"
+        val release = Build.VERSION.RELEASE?.takeIf { it.isNotBlank() } ?: ""
+        val request = chain.request().newBuilder()
+            .header("User-Agent", "Moview-Android/1.0 (Android $release; $model)")
+            .build()
+        chain.proceed(request)
+    }
+
     // Most repositories swallow IOExceptions/5xx and return empty/null, so
     // list/detail screens would fail silently. Surface those globally via
     // ErrorBus (MainActivity shows one snackbar; 4xx stays per-screen).
@@ -87,6 +100,7 @@ object RetrofitClient {
     }
     
     private val okHttpClient = OkHttpClient.Builder()
+        .addInterceptor(deviceUserAgentInterceptor)
         .addInterceptor(authInterceptor)
         .addInterceptor(errorReportingInterceptor)
         .addInterceptor(loggingInterceptor)

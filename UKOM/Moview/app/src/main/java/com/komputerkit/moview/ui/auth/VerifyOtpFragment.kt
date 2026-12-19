@@ -11,7 +11,6 @@ import android.view.View
 import android.view.ViewGroup
 import com.komputerkit.moview.ui.common.AppBottomSheet
 import com.komputerkit.moview.util.showSnackbar
-import com.komputerkit.moview.util.showSnackbarWithAction
 import com.komputerkit.moview.util.SnackbarType
 import androidx.activity.OnBackPressedCallback
 import androidx.core.content.ContextCompat
@@ -29,7 +28,6 @@ import com.komputerkit.moview.data.repository.AuthRepository
 import com.komputerkit.moview.util.ErrorMessage
 import com.komputerkit.moview.util.AuthSession
 import com.komputerkit.moview.util.hideImeAndThen
-import com.komputerkit.moview.util.TurnstileWebView
 import com.komputerkit.moview.util.WindowInsetsHelper
 import kotlinx.coroutines.launch
 
@@ -64,8 +62,6 @@ class VerifyOtpFragment : Fragment() {
     private var otpHasError: Boolean = false
     private var isVerifying: Boolean = false
     private var isResending: Boolean = false
-    private var turnstile: TurnstileWebView? = null
-    private var turnstileToken = ""
     private var backCallback: OnBackPressedCallback? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -95,29 +91,18 @@ class VerifyOtpFragment : Fragment() {
         setupOtpInput()
         restoreOtpText(savedInstanceState)
 
-        // Hero image: same bundled Wildwood backdrop as Login (no network request).
-        binding.ivHero.setImageResource(R.drawable.auth_backdrop_wildwood)
+        // Hero: bundled placeholder instantly, then the OTP film's backdrop
+        // (database id -> TMDB w1280) + its "Scene from ..." caption.
+        viewLifecycleOwner.lifecycleScope.launch {
+            AuthHero.load(binding.ivHero, binding.tvHeroCredit, AuthHero.PAGE_OTP)
+        }
         adjustHeroGuideline()
 
         setupImmersiveStatusBar()
         setupClickListeners()
 
-        // CAPTCHA gates the "kirim ulang kode" request (backend enforces it).
-        turnstile = TurnstileWebView(
-            binding.webTurnstile,
-            onTokenChanged = { token ->
-                turnstileToken = token
-                updateResendEnabled()
-            },
-            onReadyChanged = { updateResendEnabled() },
-            onError = { code ->
-                showSnackbarWithAction(
-                    "Verifikasi gagal (kode: $code)",
-                    "Coba lagi",
-                    SnackbarType.ERROR
-                ) { turnstile?.reset() }
-            }
-        )
+        // No Turnstile on this screen: resend is protected by the server-side
+        // 60-second cooldown + hourly cap instead of a CAPTCHA widget.
 
         // Countdown is derived from the persisted absolute timestamp, so it
         // is correct after backgrounding/relaunch (never restarts at 60s).
@@ -583,12 +568,6 @@ class VerifyOtpFragment : Fragment() {
     private fun performResend() {
         if (isResending) return
 
-        // The backend rejects an OTP request without a verified widget token.
-        if (turnstile?.hasSiteKey == true && turnstileToken.isBlank()) {
-            showSnackbar("Selesaikan verifikasi keamanan dulu", SnackbarType.ERROR)
-            return
-        }
-
         isResending = true
         binding.btnResend.isEnabled = false
         // Inert while the request is in flight (both action buttons).
@@ -597,14 +576,8 @@ class VerifyOtpFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             val result = when (purpose) {
                 OtpPurpose.DELETE_ACCOUNT -> authRepository.requestDeleteAccountOtp(email)
-                OtpPurpose.REGISTER -> authRepository.resendOtp(
-                    email,
-                    turnstileToken.takeIf { it.isNotBlank() }
-                )
+                OtpPurpose.REGISTER -> authRepository.resendOtp(email)
             }
-
-            // A Turnstile token is single-use: always drop it after a submit.
-            turnstile?.reset()
 
             if (!isAdded || _binding == null) return@launch
             isResending = false
@@ -643,13 +616,12 @@ class VerifyOtpFragment : Fragment() {
         }
     }
 
-    /** Resend stays disabled during the cooldown and until a token exists. */
+    /** Resend stays disabled during the cooldown and while a request runs. */
     private fun updateResendEnabled() {
         if (_binding == null) return
-        val captchaReady = turnstile?.hasSiteKey != true || turnstileToken.isNotBlank()
         val resendAvailableAt = OtpStateStore.peek(requireContext())?.resendAvailableAt ?: 0L
         val cooled = resendAvailableAt - System.currentTimeMillis() <= 0L
-        binding.btnResend.isEnabled = captchaReady && cooled && !isResending
+        binding.btnResend.isEnabled = cooled && !isResending
     }
 
     /** Raw countdown; [millis] is the remaining time until resend unlocks. */
@@ -706,8 +678,6 @@ class VerifyOtpFragment : Fragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
-        turnstile?.destroy()
-        turnstile = null
         resendTimer?.cancel()
         resendTimer = null
         // backCallback is removed automatically via its viewLifecycleOwner.

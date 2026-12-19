@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\EmailOtp;
 use App\Rules\StrongPassword;
 use App\Services\BrevoMailer;
+use App\Services\LoginHistoryService;
 use App\Services\TurnstileService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -135,6 +136,9 @@ class AuthController extends Controller
                     'remember_token' => $token,
                     'updated_at' => now()
                 ]);
+
+            // Riwayat Login: one row per successful login (never throws).
+            LoginHistoryService::record($request, (int) $user->id, LoginHistoryService::METHOD_EMAIL);
 
             // Return success response
             return response()->json([
@@ -270,6 +274,9 @@ class AuthController extends Controller
      * On success the staged account is created and the session token returned
      * (same response shape as login). Max 3 wrong attempts, then the code is
      * invalidated and a new one must be requested.
+     *
+     * No Turnstile token is required here: the OTP screen no longer shows the
+     * CAPTCHA widget. Attempt cap, expiry and the hourly resend cap still apply.
      */
     public function verifyOtp(Request $request)
     {
@@ -418,14 +425,9 @@ class AuthController extends Controller
      */
     public function resendOtp(Request $request)
     {
-        // Requesting another OTP is an OTP request too: same CAPTCHA gate.
-        if ($message = app(TurnstileService::class)->failureMessage($request)) {
-            return response()->json([
-                'success' => false,
-                'message' => $message,
-            ], 422);
-        }
-
+        // No Turnstile gate: the CAPTCHA widget was removed from the OTP screen
+        // (the same screen that owns this resend button). The 60-second
+        // cooldown and the hourly send cap below still protect the mailer.
         $validator = Validator::make($request->all(), [
             'email' => 'required|email',
         ]);
@@ -748,6 +750,9 @@ class AuthController extends Controller
 
                 $user = DB::table('users')->where('id', $userId)->first();
             }
+
+            // Riwayat Login: one row per successful Google login (never throws).
+            LoginHistoryService::record($request, (int) $user->id, LoginHistoryService::METHOD_GOOGLE);
 
             return response()->json([
                 'success' => true,

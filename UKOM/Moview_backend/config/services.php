@@ -32,9 +32,12 @@ return [
 
     // Static hero images on the auth pages — credits are looked up from these ids.
     'auth_hero' => [
+        // Login keeps its bundled backdrop; only the credit title comes from this id.
         'login_movie_id' => env('LOGIN_HERO_MOVIE_ID'),
-        'register_movie_id' => env('REGISTER_HERO_MOVIE_ID'),
-        'forgot_movie_id' => env('FORGOT_HERO_MOVIE_ID'),
+        // The other screens use a specific movie_media backdrop row by its id.
+        'register_backdrop_id' => env('REGISTER_HERO_BACKDROP_ID'),
+        'forgot_backdrop_id' => env('FORGOT_HERO_BACKDROP_ID'),
+        'otp_backdrop_id' => env('OTP_HERO_BACKDROP_ID'),
     ],
 
     'ses' => [

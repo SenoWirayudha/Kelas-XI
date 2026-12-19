@@ -960,6 +960,45 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
+            <!-- Riwayat Login -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/card_login_history"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/auth_gap_small"
+                android:clickable="true"
+                android:focusable="true"
+                app:cardBackgroundColor="@color/dark_card"
+                app:cardCornerRadius="@dimen/corner_control"
+                app:cardElevation="0dp"
+                app:strokeWidth="0dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="@dimen/edit_field_padding">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:contentDescription="Riwayat Login"
+                        android:src="@drawable/ic_timer"
+                        app:tint="@color/text_secondary" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:text="Riwayat Login"
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
             <!-- Log Out -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/card_logout"

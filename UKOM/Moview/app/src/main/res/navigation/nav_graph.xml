@@ -1265,6 +1265,13 @@
                 app:argType="string" />
         </action>
         <action
+            android:id="@+id/action_editProfile_to_loginHistory"
+            app:destination="@id/loginHistoryFragment"
+            app:enterAnim="@anim/slide_in_right"
+            app:exitAnim="@anim/slide_out_left"
+            app:popEnterAnim="@anim/slide_in_left"
+            app:popExitAnim="@anim/slide_out_right" />
+        <action
             android:id="@+id/action_editProfile_to_login"
             app:destination="@id/loginFragment"
             app:popUpTo="@id/nav_graph"
@@ -1281,6 +1288,11 @@
             app:popEnterAnim="@anim/slide_in_left"
             app:popExitAnim="@anim/slide_out_right" />
     </fragment>
+
+    <fragment
+        android:id="@+id/loginHistoryFragment"
+        android:name="com.komputerkit.moview.ui.profile.LoginHistoryFragment"
+        android:label="Riwayat Login" />
 
     <fragment
         android:id="@+id/nowShowingFragment"
