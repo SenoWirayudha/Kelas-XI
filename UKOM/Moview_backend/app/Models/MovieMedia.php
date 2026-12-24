@@ -14,6 +14,8 @@ class MovieMedia extends Model
         'movie_id',
         'media_type',
         'media_path',
+        'tmdb_path',
+        'image_hash',
         'is_default',
     ];
 

@@ -14,7 +14,11 @@ use App\Models\MoviePerson;
 use App\Models\MovieProductionHouse;
 use App\Models\Person;
 use App\Models\ProductionHouse;
+use App\Support\MediaPath;
+use Illuminate\Http\Client\Pool;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Writes normalized TMDB data into the existing Movie model.
@@ -29,6 +33,9 @@ use Illuminate\Support\Facades\DB;
  */
 class TmdbMovieSyncService
 {
+    /** Strict dHash distance for treating two images as the same artwork. */
+    private const HASH_MAX_DISTANCE = 4;
+
     public function __construct(private TmdbService $tmdb)
     {
     }
@@ -96,6 +103,9 @@ class TmdbMovieSyncService
      */
     public function sync(Movie $movie, array $details, bool $includeMedia = true): array
     {
+        // Image hashing/checking may download many small thumbnails.
+        @set_time_limit(300);
+
         $tmdbId = (int) ($details['tmdb_id'] ?? 0);
         if ($tmdbId <= 0) {
             throw new TmdbException('ID film TMDB tidak valid.');
@@ -219,12 +229,19 @@ class TmdbMovieSyncService
         }
 
         if ($includeMedia) {
-            $addedMedia = $this->attachTmdbImages($movie, $details, isImport: false);
-            if ($addedMedia['poster'] > 0) {
-                $filled[] = 'Poster (' . $addedMedia['poster'] . ' baru)';
+            $mediaResult = $this->attachTmdbImages($movie, $details, isImport: false);
+            foreach (['poster' => 'Poster', 'backdrop' => 'Backdrop'] as $type => $label) {
+                $row = $mediaResult[$type] ?? ['added' => 0, 'skipped' => 0, 'linked' => 0];
+                $filled[] = sprintf(
+                    '%s: %d ditambah, %d dilewati, %d ditautkan',
+                    $label,
+                    $row['added'],
+                    $row['skipped'],
+                    $row['linked']
+                );
             }
-            if ($addedMedia['backdrop'] > 0) {
-                $filled[] = 'Backdrop (' . $addedMedia['backdrop'] . ' baru)';
+            if (!empty($mediaResult['duplicates'])) {
+                $filled[] = 'Duplikat ditemukan (tidak dihapus): ' . implode('; ', $mediaResult['duplicates']);
             }
         }
 
@@ -706,10 +723,7 @@ class TmdbMovieSyncService
             'backdrop' => is_array($images['backdrops'] ?? null) ? $images['backdrops'] : [],
         ];
 
-        // Safety fallback only when the payload has no images section at all
-        // (e.g. an older cached preview). When /movie/{id}/images returned an
-        // empty poster/backdrop list we respect it (backdrops are filtered to
-        // no-language only, so an empty list is valid).
+        // Safety fallback only when the payload has no images section at all.
         if (!array_key_exists('images', $details)) {
             if (empty($groups['poster']) && !empty($details['poster_path'])) {
                 $groups['poster'][] = [
@@ -728,20 +742,114 @@ class TmdbMovieSyncService
         }
 
         $existingKeys = [];
+        $hashIndex = ['poster' => [], 'backdrop' => []];
+        $duplicates = [];
+
         if (!$isImport) {
-            foreach ($movie->movieMedia()->get(['media_type', 'media_path']) as $row) {
+            $rows = $movie->movieMedia()->get(['id', 'media_type', 'media_path', 'tmdb_path', 'image_hash']);
+
+            // Backfill dHash for older manually uploaded images.
+            foreach ($rows as $row) {
+                if (!empty($row->image_hash)) {
+                    continue;
+                }
+                $hash = $this->dHashForMediaPath((string) $row->media_path);
+                if ($hash !== null) {
+                    $row->image_hash = $hash;
+                    DB::table('movie_media')
+                        ->where('id', $row->id)
+                        ->whereNull('image_hash')
+                        ->update(['image_hash' => $hash]);
+                }
+            }
+
+            $hashGroups = ['poster' => [], 'backdrop' => []];
+            foreach ($rows as $row) {
                 $existingKeys[$row->media_type . '|' . $this->mediaKey($row->media_path)] = true;
+                if (!empty($row->tmdb_path)) {
+                    $existingKeys[$row->media_type . '|tmdb:' . $this->normalizeTmdbPath((string) $row->tmdb_path)] = true;
+                }
+                if (!empty($row->image_hash)) {
+                    $hashIndex[$row->media_type][] = [
+                        'id' => (int) $row->id,
+                        'hash' => (string) $row->image_hash,
+                    ];
+                    $hashGroups[$row->media_type][$row->image_hash][] = (int) $row->id;
+                }
+            }
+
+            // Existing duplicates are reported only — never auto-deleted.
+            foreach ($hashGroups as $type => $groupsByHash) {
+                foreach ($groupsByHash as $ids) {
+                    if (count($ids) > 1) {
+                        $duplicates[] = $type . ' #' . implode(', #', $ids);
+                    }
+                }
             }
         }
 
-        $added = ['poster' => 0, 'backdrop' => 0];
+        $summary = [
+            'poster' => ['added' => 0, 'skipped' => 0, 'linked' => 0],
+            'backdrop' => ['added' => 0, 'skipped' => 0, 'linked' => 0],
+            'duplicates' => $duplicates,
+        ];
         $newRows = [];
         $now = now();
         $defaultPaths = [];
 
+        // Batch-download small thumbnails once (in chunks) when hashing is
+        // available, instead of one-by-one HTTP requests per candidate.
+        $gdAvailable = extension_loaded('gd') && function_exists('imagecreatefromstring');
+        $candidateHashes = ['poster' => [], 'backdrop' => []];
+        if (!$isImport && $gdAvailable) {
+            $requests = ['poster' => [], 'backdrop' => []];
+            foreach ($groups as $type => $items) {
+                foreach ($items as $item) {
+                    $tmdbPath = $this->normalizeTmdbPath((string) ($item['file_path'] ?? ''));
+                    if ($tmdbPath === '') {
+                        continue;
+                    }
+                    $mediaPath = trim((string) ($item['url'] ?? ''));
+                    if ($mediaPath === '') {
+                        $mediaPath = $this->tmdb->imageUrl($tmdbPath, $type === 'poster' ? 'w500' : 'w780') ?? '';
+                    }
+                    if ($mediaPath === '') {
+                        continue;
+                    }
+                    $key = $type . '|' . $this->mediaKey($mediaPath);
+                    $tmdbKey = $type . '|tmdb:' . $tmdbPath;
+                    if (isset($existingKeys[$key]) || isset($existingKeys[$tmdbKey])) {
+                        continue;
+                    }
+                    $url = $this->tmdb->imageUrl($tmdbPath, $type === 'poster' ? 'w92' : 'w300');
+                    if ($url) {
+                        $requests[$type][$tmdbPath] = $url;
+                    }
+                }
+            }
+
+            foreach ($requests as $type => $map) {
+                foreach (array_chunk($map, 20, true) as $chunk) {
+                    $responses = Http::pool(function (Pool $pool) use ($chunk) {
+                        foreach ($chunk as $tmdbPath => $url) {
+                            $pool->as($tmdbPath)->timeout(15)->get($url);
+                        }
+                        return $pool;
+                    });
+                    foreach ($chunk as $tmdbPath => $url) {
+                        $response = $responses[$tmdbPath] ?? null;
+                        if ($response instanceof \Illuminate\Http\Client\Response && $response->successful()) {
+                            $hash = $this->dHashFromBytes($response->body());
+                            if ($hash !== null) {
+                                $candidateHashes[$type][$tmdbPath] = $hash;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         foreach ($groups as $type => $items) {
-            // Pick the TMDB default; if TMDB did not flag one, the first image
-            // becomes the initial primary for a brand-new film.
             $defaultIndex = null;
             if ($isImport) {
                 foreach ($items as $idx => $item) {
@@ -756,9 +864,10 @@ class TmdbMovieSyncService
             }
 
             foreach ($items as $idx => $item) {
+                $tmdbPath = $this->normalizeTmdbPath((string) ($item['file_path'] ?? ''));
                 $mediaPath = trim((string) ($item['url'] ?? ''));
                 if ($mediaPath === '') {
-                    $mediaPath = $this->tmdb->imageUrl($item['file_path'] ?? null, $type === 'poster' ? 'w500' : 'w780') ?? '';
+                    $mediaPath = $this->tmdb->imageUrl($tmdbPath ?: null, $type === 'poster' ? 'w500' : 'w780') ?? '';
                 }
                 if ($mediaPath === '') {
                     continue;
@@ -770,19 +879,63 @@ class TmdbMovieSyncService
                 }
 
                 $key = $type . '|' . $this->mediaKey($mediaPath);
-                if (isset($existingKeys[$key])) {
-                    continue;
+                $tmdbKey = $tmdbPath !== '' ? $type . '|tmdb:' . $tmdbPath : null;
+
+                if (!$isImport) {
+                    if (isset($existingKeys[$key]) || ($tmdbKey !== null && isset($existingKeys[$tmdbKey]))) {
+                        $summary[$type]['skipped']++;
+                        continue;
+                    }
+
+                    $candidateHash = $tmdbPath !== ''
+                        ? ($candidateHashes[$type][$tmdbPath] ?? null)
+                        : null;
+                    if ($candidateHash !== null && !empty($hashIndex[$type])) {
+                        $matchId = $this->findBestHashMatch($candidateHash, $hashIndex[$type]);
+                        if ($matchId !== null) {
+                            DB::table('movie_media')
+                                ->where('id', $matchId)
+                                ->where(function ($q) {
+                                    $q->whereNull('tmdb_path')->orWhere('tmdb_path', '');
+                                })
+                                ->update(['tmdb_path' => $tmdbPath]);
+                            DB::table('movie_media')
+                                ->where('id', $matchId)
+                                ->whereNull('image_hash')
+                                ->update(['image_hash' => $candidateHash]);
+                            if ($tmdbKey !== null) {
+                                $existingKeys[$tmdbKey] = true;
+                            }
+                            $existingKeys[$key] = true;
+                            $hashIndex[$type][] = ['id' => $matchId, 'hash' => $candidateHash];
+                            $summary[$type]['linked']++;
+                            continue;
+                        }
+                    }
+
+                    $hashForRow = $candidateHash;
+                } else {
+                    if (isset($existingKeys[$key])) {
+                        continue;
+                    }
+                    $hashForRow = null;
                 }
+
                 $existingKeys[$key] = true;
+                if ($tmdbKey !== null) {
+                    $existingKeys[$tmdbKey] = true;
+                }
 
                 $newRows[] = [
                     'movie_id' => $movie->id,
                     'media_type' => $type,
                     'media_path' => $mediaPath,
+                    'tmdb_path' => $tmdbPath !== '' ? $tmdbPath : null,
+                    'image_hash' => $hashForRow,
                     'is_default' => $markedDefault ? 1 : 0,
                     'created_at' => $now,
                 ];
-                $added[$type]++;
+                $summary[$type]['added']++;
             }
         }
 
@@ -803,7 +956,177 @@ class TmdbMovieSyncService
             }
         }
 
-        return $added;
+        return $summary;
+    }
+
+    /** Normalize a TMDB file path to the leading-slash form. */
+    private function normalizeTmdbPath(string $path): string
+    {
+        $path = trim($path);
+        if ($path === '') {
+            return '';
+        }
+        if (preg_match('#/t/p/[^/]+/(.+)$#', $path, $m)) {
+            return '/' . ltrim($m[1], '/');
+        }
+        return '/' . ltrim($path, '/');
+    }
+
+    private function dHashForMediaPath(string $mediaPath): ?string
+    {
+        $mediaPath = trim($mediaPath);
+        if ($mediaPath === '') {
+            return null;
+        }
+        // Never download or decode when GD is unavailable.
+        if (!extension_loaded('gd') || !function_exists('imagecreatefromstring')) {
+            return null;
+        }
+
+        if (MediaPath::isRemote($mediaPath)) {
+            try {
+                $response = Http::timeout(15)->get($mediaPath);
+                if ($response->successful() && $response->body() !== '') {
+                    return $this->dHashFromBytes($response->body());
+                }
+            } catch (\Throwable) {
+            }
+
+            return null;
+        }
+
+        $relative = ltrim($mediaPath, '/');
+        if (str_starts_with($relative, 'storage/')) {
+            $relative = substr($relative, 8);
+        }
+
+        $candidates = [
+            Storage::disk('public')->path($relative),
+            public_path($relative),
+            public_path('storage/' . $relative),
+        ];
+
+        foreach ($candidates as $candidate) {
+            if (is_file($candidate)) {
+                $bytes = @file_get_contents($candidate);
+                if ($bytes !== false && $bytes !== '') {
+                    return $this->dHashFromBytes($bytes);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private function dHashForTmdb(string $tmdbPath, string $type): ?string
+    {
+        if (!extension_loaded('gd') || !function_exists('imagecreatefromstring')) {
+            return null;
+        }
+        $url = $this->tmdb->imageUrl($tmdbPath, $type === 'poster' ? 'w92' : 'w300');
+        if (!$url) {
+            return null;
+        }
+
+        try {
+            $response = Http::timeout(15)->get($url);
+            if ($response->successful() && $response->body() !== '') {
+                return $this->dHashFromBytes($response->body());
+            }
+        } catch (\Throwable) {
+        }
+
+        return null;
+    }
+
+    /** GD-based 64-bit difference hash (9x8 grayscale, 16 hex chars). */
+    private function dHashFromBytes(string $bytes): ?string
+    {
+        if (!extension_loaded('gd') || !function_exists('imagecreatefromstring')) {
+            return null;
+        }
+
+        $image = @imagecreatefromstring($bytes);
+        if ($image === false) {
+            return null;
+        }
+
+        $width = imagesx($image);
+        $height = imagesy($image);
+        if ($width <= 0 || $height <= 0) {
+            imagedestroy($image);
+            return null;
+        }
+
+        $resized = imagecreatetruecolor(9, 8);
+        if ($resized === false) {
+            imagedestroy($image);
+            return null;
+        }
+        imagecopyresampled($resized, $image, 0, 0, 0, 0, 9, 8, $width, $height);
+        imagedestroy($image);
+
+        $bits = '';
+        for ($y = 0; $y < 8; $y++) {
+            $previous = null;
+            for ($x = 0; $x < 9; $x++) {
+                $rgb = imagecolorat($resized, $x, $y);
+                $r = ($rgb >> 16) & 0xFF;
+                $g = ($rgb >> 8) & 0xFF;
+                $b = $rgb & 0xFF;
+                $luminance = (299 * $r + 587 * $g + 114 * $b) / 1000;
+                if ($previous !== null) {
+                    $bits .= $luminance >= $previous ? '1' : '0';
+                }
+                $previous = $luminance;
+            }
+        }
+        imagedestroy($resized);
+
+        if (strlen($bits) < 64) {
+            return null;
+        }
+
+        $hex = '';
+        for ($i = 0; $i < 64; $i += 4) {
+            $hex .= dechex(bindec(substr($bits, $i, 4)));
+        }
+
+        return $hex;
+    }
+
+    /** @param array<int,array{id:int,hash:string}> $hashes */
+    private function findBestHashMatch(string $hash, array $hashes): ?int
+    {
+        $bestId = null;
+        $bestDistance = PHP_INT_MAX;
+
+        foreach ($hashes as $row) {
+            $distance = $this->hammingDistance($hash, $row['hash']);
+            if ($distance < $bestDistance) {
+                $bestDistance = $distance;
+                $bestId = (int) $row['id'];
+            }
+        }
+
+        return ($bestId !== null && $bestDistance <= self::HASH_MAX_DISTANCE) ? $bestId : null;
+    }
+
+    private function hammingDistance(string $a, string $b): int
+    {
+        if (strlen($a) !== strlen($b)) {
+            return PHP_INT_MAX;
+        }
+
+        $distance = 0;
+        for ($i = 0; $i < strlen($a); $i++) {
+            $x = hexdec($a[$i]) ^ hexdec($b[$i]);
+            if ($x !== 0) {
+                $distance += substr_count(decbin($x), '1');
+            }
+        }
+
+        return $distance;
     }
 
     /**
