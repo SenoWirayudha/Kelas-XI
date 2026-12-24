@@ -851,7 +851,9 @@ class TmdbMovieSyncService
 
         foreach ($groups as $type => $items) {
             $defaultIndex = null;
-            if ($isImport) {
+            // Import only picks a primary poster; backdrops stay as options until
+            // an admin chooses one, so the film never gets an automatic backdrop.
+            if ($isImport && $type !== 'backdrop') {
                 foreach ($items as $idx => $item) {
                     if (!empty($item['is_default'])) {
                         $defaultIndex = $idx;
