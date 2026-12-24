@@ -94,18 +94,10 @@ class ForgotPasswordFragment : Fragment() {
         )
         updateSubmitEnabled()
 
-        adjustHeroGuideline()
     }
 
     /** Backdrop is ~38% of the screen on common phones (360x800dp); shorter
      *  screens shrink ONLY the backdrop down to a 25% floor. */
-    private fun adjustHeroGuideline() {
-        val heightDp = resources.displayMetrics.heightPixels / resources.displayMetrics.density
-        val percent = (0.25f + (heightDp - 640f) * 0.13f / 160f).coerceIn(0.25f, 0.38f)
-        val lp = binding.guidelineHero.layoutParams as ConstraintLayout.LayoutParams
-        lp.guidePercent = percent
-        binding.guidelineHero.layoutParams = lp
-    }
 
     // Edge-to-edge pattern shared with Login/SignUp: applied on onResume and
     // restored on onPause so transitions between auth pages never clobber

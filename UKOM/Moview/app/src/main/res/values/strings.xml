@@ -3,6 +3,17 @@
     <string name="filter_search_hint">Search</string>
     <string name="hero_image_description">Hero image</string>
     <string name="toggle_password_visibility">Toggle password visibility</string>
+
+    <!-- OTP screen copy per caller context -->
+    <string name="otp_title_login_2fa">Verifikasi Dua Faktor</string>
+    <string name="otp_subtitle_login_2fa">Masukkan kode yang dikirim ke</string>
+    <string name="otp_title_register">Verifikasi Email</string>
+    <string name="otp_subtitle_register">Masukkan kode untuk memverifikasi emailmu, dikirim ke</string>
+    <string name="otp_title_enable_2fa">Aktifkan Dua Faktor</string>
+    <string name="otp_title_disable_2fa">Nonaktifkan Dua Faktor</string>
+    <string name="otp_subtitle_code_sent_to">Kode dikirim ke</string>
+    <string name="otp_password_instruction">Masukkan password saat ini untuk melanjutkan</string>
+    <string name="otp_title_delete_account">Verifikasi Hapus Akun</string>
     <!-- Replace with your actual Web Client ID from Firebase Console -->
     <string name="default_web_client_id">700958718358-co3b1fggq687clu8bh37td87lqdvlok0.apps.googleusercontent.com</string>
 </resources>

@@ -21,7 +21,7 @@ class ProfileController extends Controller
             // Get user basic info
             $user = DB::table('users')
                 ->where('id', $userId)
-                ->first(['id', 'username', 'email', 'role', 'joined_at', 'auth_provider', 'is_official']);
+                ->first(['id', 'username', 'email', 'role', 'joined_at', 'auth_provider', 'is_official', 'two_factor_enabled']);
 
             if (!$user) {
                 return response()->json([
@@ -144,7 +144,8 @@ class ProfileController extends Controller
                         'role' => $user->role,
                         'joined_at' => $user->joined_at,
                         'auth_provider' => $user->auth_provider ?? 'manual',
-                        'is_official' => (bool) ($user->is_official ?? false)
+                        'is_official' => (bool) ($user->is_official ?? false),
+                        'two_factor_enabled' => (bool) ($user->two_factor_enabled ?? false)
                     ],
                     'profile' => [
                         'display_name' => $profile && !empty($profile->display_name) ? $profile->display_name : $user->username,

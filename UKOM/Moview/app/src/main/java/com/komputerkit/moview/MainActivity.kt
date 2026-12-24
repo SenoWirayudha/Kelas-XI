@@ -84,6 +84,10 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        // Warm the auth backdrops so the first screen already has its image
+        // cached on a cold start.
+        com.komputerkit.moview.ui.auth.AuthHero.preload(applicationContext)
+
         setupActivityRootInsets()
 
         setupNavigation()
@@ -303,6 +307,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.verifyOtpFragment,
                 R.id.forgotPasswordFragment,
                 R.id.editProfileFragment,
+                R.id.loginHistoryFragment,
                 R.id.logFilmFragment,
                 R.id.posterGeneratorFragment,
                 R.id.posterBackdropFragment,

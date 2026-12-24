@@ -109,6 +109,9 @@ class EditProfileFragment : Fragment() {
     private var passwordChecklist: PasswordChecklist? = null
     private var confirmPasswordVisible = false
     private var deleteOtpBusy = false
+    private var twoFactorEnabled = false
+    private var twoFactorBusy = false
+    private var suppressTwoFactorSwitch = false
 
     // Re-login launcher for "Hapus Akun" (Google accounts): the fresh
     // google_id returned here is the server-side proof of ownership.
@@ -430,6 +433,14 @@ class EditProfileFragment : Fragment() {
                 }
             }
             
+            // Result of the 2FA enable/disable OTP screen.
+            savedStateHandle.getLiveData<Boolean>("two_factor_enabled").observe(viewLifecycleOwner) { enabled ->
+                if (enabled != null) {
+                    updateTwoFactorSwitch(enabled)
+                    savedStateHandle.remove<Boolean>("two_factor_enabled")
+                }
+            }
+
             // Listen for selected backdrop from Poster & Backdrop screen
             savedStateHandle.getLiveData<String>("selected_backdrop_path").observe(viewLifecycleOwner) { backdropPath ->
                 if (!backdropPath.isNullOrBlank()) {
@@ -452,6 +463,9 @@ class EditProfileFragment : Fragment() {
                 // Only load if fragment is still attached
                 if (!isAdded) return@collect
                 
+                // Two-factor switch always mirrors the server state.
+                if (!twoFactorBusy) updateTwoFactorSwitch(state.twoFactorEnabled)
+
                 // Skip photo reload if we just uploaded a new photo
                 if (skipPhotoReload) return@collect
 
@@ -877,8 +891,10 @@ class EditProfileFragment : Fragment() {
         // Google accounts have no password — the section is not shown at all.
         if (accountProvider() == "google") {
             binding.cardChangePassword.visibility = View.GONE
+            binding.cardTwoFactor.visibility = View.GONE
         } else {
             setupChangePasswordSection()
+            setupTwoFactorSection()
         }
 
         binding.cardLoginHistory.setOnClickListener {
@@ -997,6 +1013,62 @@ class EditProfileFragment : Fragment() {
     // ---------------------------------------------------------------------
     // Inline "Ganti Password" (email accounts only)
     // ---------------------------------------------------------------------
+
+    // ---------------------------------------------------------------------
+    // Autentikasi Dua Faktor (email accounts only)
+    // ---------------------------------------------------------------------
+
+    private fun setupTwoFactorSection() {
+        binding.switchTwoFactor.setOnCheckedChangeListener { _, isChecked ->
+            if (suppressTwoFactorSwitch) return@setOnCheckedChangeListener
+            if (twoFactorBusy) {
+                updateTwoFactorSwitch(twoFactorEnabled)
+                return@setOnCheckedChangeListener
+            }
+            // Revert immediately; the switch only flips after OTP verification.
+            updateTwoFactorSwitch(twoFactorEnabled)
+            openTwoFactorOtp(targetEnable = isChecked)
+        }
+    }
+
+    private fun updateTwoFactorSwitch(enabled: Boolean) {
+        if (_binding == null) return
+        twoFactorEnabled = enabled
+        suppressTwoFactorSwitch = true
+        binding.switchTwoFactor.isChecked = enabled
+        suppressTwoFactorSwitch = false
+        binding.tvTwoFactorStatus.text = if (enabled) {
+            "Aktif — kode OTP dikirim ke email saat login"
+        } else {
+            "Nonaktif — butuh kode OTP saat login jika diaktifkan"
+        }
+    }
+
+    /** Opens the existing OTP screen, starting in its password condition. */
+    private fun openTwoFactorOtp(targetEnable: Boolean) {
+        val email = sessionEmail()
+        if (email.isNullOrBlank()) {
+            showSnackbar("Email akun tidak ditemukan. Silakan login ulang.", SnackbarType.ERROR)
+            return
+        }
+        // Fresh flow: no pending code yet. The OTP screen asks for the current
+        // password first, then sends the code and switches to its OTP condition.
+        com.komputerkit.moview.ui.auth.OtpStateStore.clear(requireContext())
+        TwoFactorFlowStore.clear()
+        val purpose = if (targetEnable) {
+            com.komputerkit.moview.ui.auth.OtpPurpose.TWO_FACTOR_ENABLE
+        } else {
+            com.komputerkit.moview.ui.auth.OtpPurpose.TWO_FACTOR_DISABLE
+        }
+        findNavController().navigate(
+            R.id.action_editProfile_to_verifyOtp,
+            Bundle().apply {
+                putString("email", email)
+                putString("purpose", purpose.wire)
+            }
+        )
+    }
+
 
     /** Collapsed by default; tap the header to reveal the read-only rows. */
     private fun setupAccountInfoSection() {
@@ -1426,6 +1498,7 @@ class EditProfileFragment : Fragment() {
         sharedPrefs.edit().clear().apply()
         com.komputerkit.moview.ui.auth.OtpStateStore.clear(requireContext())
         ChangePasswordOtpStore.clear(requireContext())
+        TwoFactorFlowStore.clear()
 
         showSnackbar("Akun berhasil dihapus", SnackbarType.SUCCESS)
         val navController = findNavController()
@@ -1508,6 +1581,7 @@ class EditProfileFragment : Fragment() {
         // Clear any in-flight OTP verification state.
         com.komputerkit.moview.ui.auth.OtpStateStore.clear(requireContext())
         ChangePasswordOtpStore.clear(requireContext())
+        TwoFactorFlowStore.clear()
         
         // Navigate to login and clear the ENTIRE back stack so the hardware
         // back button exits the app instead of returning to the logged-out session.

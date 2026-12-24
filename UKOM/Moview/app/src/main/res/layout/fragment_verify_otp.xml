@@ -1,26 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/dark_background"
-    android:fillViewport="true"
-    android:scrollbars="none">
+    android:orientation="vertical">
 
-    <androidx.constraintlayout.widget.ConstraintLayout
+    <!-- Fixed-height header: never resized by form content or the keyboard. -->
+    <FrameLayout
+        android:id="@+id/layout_auth_header"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:paddingBottom="16dp">
+        android:layout_height="@dimen/auth_hero_height"
+        android:clipChildren="true">
 
-        <!-- Backdrop bottom edge — percentage of the screen height, adjusted
-             in VerifyOtpFragment (30% normal; ~20% on short screens). -->
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent">
+
+
+
+        <!-- Backdrop bottom edge: fixed height so the Password / OTP conditions
+             and keyboard visibility never change the centerCrop framing. -->
         <androidx.constraintlayout.widget.Guideline
             android:id="@+id/guideline_hero"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            app:layout_constraintGuide_percent="0.38" />
+            app:layout_constraintGuide_begin="@dimen/auth_hero_height" />
 
         <!-- Hero Image: bright & vivid, NO dark overlay, edge-to-edge -->
         <ImageView
@@ -86,7 +93,23 @@
                 app:tint="@color/white" />
         </FrameLayout>
 
-        <!-- Logo: starts below the caption (>=12dp gap), never overlapping it -->
+        
+        </androidx.constraintlayout.widget.ConstraintLayout>
+    </FrameLayout>
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true"
+        android:scrollbars="none">
+
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingBottom="16dp">
+
+<!-- Logo: starts below the caption (>=12dp gap), never overlapping it -->
         <ImageView
             android:id="@+id/card_icon"
             android:layout_width="@dimen/auth_logo_size"
@@ -99,7 +122,7 @@
             android:src="@drawable/logo_moview"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/guideline_hero" />
+            app:layout_constraintTop_toTopOf="parent" />
 
         <!-- Title -->
         <TextView
@@ -149,6 +172,79 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/tv_subtitle"
             tools:text="user@example.com" />
+
+        <!-- Password condition (2FA settings flow): current password + Kirim Kode -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/card_password"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/auth_side_margin"
+            android:layout_marginTop="16dp"
+            android:layout_marginEnd="@dimen/auth_side_margin"
+            android:visibility="gone"
+            app:cardBackgroundColor="@color/dark_card"
+            app:cardCornerRadius="@dimen/corner_control"
+            app:cardElevation="0dp"
+            app:strokeWidth="0dp"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/tv_otp_email">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="@dimen/auth_input_padding_start"
+                android:paddingTop="@dimen/auth_input_padding_v"
+                android:paddingEnd="@dimen/auth_input_padding_end"
+                android:paddingBottom="@dimen/auth_input_padding_v">
+
+                <EditText
+                    android:id="@+id/et_current_password"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:background="@android:color/transparent"
+                    android:fontFamily="@font/font_family_inter"
+                    android:hint="Password saat ini"
+                    android:inputType="textPassword"
+                    android:maxLines="1"
+                    android:textColor="@color/text_primary"
+                    android:textColorHint="@color/text_secondary"
+                    android:textSize="@dimen/auth_field_text" />
+
+                <ImageButton
+                    android:id="@+id/btn_toggle_current_password"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/toggle_password_visibility"
+                    android:src="@drawable/ic_visibility_off"
+                    app:tint="@color/text_secondary" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_send_code"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/auth_button_height"
+            android:layout_marginStart="@dimen/auth_side_margin"
+            android:layout_marginTop="12dp"
+            android:layout_marginEnd="@dimen/auth_side_margin"
+            android:fontFamily="@font/font_family_inter"
+            android:letterSpacing="0"
+            android:text="Kirim Kode"
+            android:textAllCaps="false"
+            android:textColor="@android:color/white"
+            android:textSize="@dimen/auth_button_text"
+            android:textStyle="bold"
+            android:visibility="gone"
+            app:backgroundTint="@color/accent_blue"
+            app:cornerRadius="@dimen/corner_control"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/card_password" />
 
         <!-- OTP: ready-made 6-box pin view (Mukesh Solanki OtpView).
              The view IS the input — typing, paste, and backspace are all
@@ -271,6 +367,7 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/btn_verify" />
 
-    </androidx.constraintlayout.widget.ConstraintLayout>
-
-</ScrollView>
+    
+        </androidx.constraintlayout.widget.ConstraintLayout>
+    </ScrollView>
+</LinearLayout>

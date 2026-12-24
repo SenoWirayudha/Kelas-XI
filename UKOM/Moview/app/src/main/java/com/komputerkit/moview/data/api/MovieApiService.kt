@@ -26,6 +26,27 @@ interface MovieApiService {
 
     @POST("login")
     suspend fun login(@Body request: LoginRequest): ApiResponse<LoginResponse>
+
+    // Two-factor login: verify the short-lived temp token + emailed OTP, or
+    // ask for a fresh code for the same challenge.
+    @POST("login/verify-2fa")
+    suspend fun verifyTwoFactorLogin(@Body request: TwoFactorVerifyRequest): ApiResponse<LoginResponse>
+
+    @POST("login/resend-2fa")
+    suspend fun resendTwoFactorLogin(@Body request: TwoFactorResendRequest): SimpleResponse
+
+    // Two-factor settings (signed-in email/password accounts).
+    @POST("two-factor/enable/request-otp")
+    suspend fun requestTwoFactorEnableOtp(@Body request: TwoFactorPasswordRequest): SimpleResponse
+
+    @POST("two-factor/enable")
+    suspend fun confirmTwoFactorEnable(@Body request: TwoFactorEnableRequest): ApiResponse<Any>
+
+    @POST("two-factor/disable/request-otp")
+    suspend fun requestTwoFactorDisableOtp(@Body request: TwoFactorPasswordRequest): SimpleResponse
+
+    @POST("two-factor/disable")
+    suspend fun confirmTwoFactorDisable(@Body request: TwoFactorDisableRequest): ApiResponse<Any>
     
     @POST("google-login")
     suspend fun googleLogin(@Body request: GoogleLoginRequest): ApiResponse<LoginResponse>

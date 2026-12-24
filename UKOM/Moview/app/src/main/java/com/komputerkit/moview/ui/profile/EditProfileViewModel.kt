@@ -38,6 +38,7 @@ data class EditProfileUiState(
     val email: String? = null,
     val joinedAt: String? = null,
     val authProvider: String? = null,
+    val twoFactorEnabled: Boolean = false,
     val favoriteSlots: List<FavoriteSlot> = List(4) { FavoriteSlot(it, null) },
     val isLoading: Boolean = false
 )
@@ -125,6 +126,7 @@ class EditProfileViewModel(application: Application) : AndroidViewModel(applicat
                     email = profileResponse.user.email,
                     joinedAt = profileResponse.user.joined_at,
                     authProvider = profileResponse.user.auth_provider,
+                    twoFactorEnabled = profileResponse.user.two_factor_enabled,
                     favoriteSlots = resolvedSlots,
                     isLoading = false
                 ).withDerivedBackdrop()

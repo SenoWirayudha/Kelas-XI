@@ -10,7 +10,10 @@ package com.komputerkit.moview.ui.auth
  */
 enum class OtpPurpose(val wire: String) {
     REGISTER("register"),
-    DELETE_ACCOUNT("delete_account");
+    DELETE_ACCOUNT("delete_account"),
+    LOGIN_2FA("login_2fa"),
+    TWO_FACTOR_ENABLE("two_factor_enable"),
+    TWO_FACTOR_DISABLE("two_factor_disable");
 
     companion object {
         /** Unknown / legacy values resolve to null so callers can bail out safely. */

@@ -5,6 +5,7 @@ import android.content.res.ColorStateList
 import android.os.Bundle
 import android.os.CountDownTimer
 import android.text.Editable
+import android.text.InputType
 import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
@@ -55,6 +56,8 @@ class VerifyOtpFragment : Fragment() {
 
     private var email: String = ""
     private var purpose: OtpPurpose = OtpPurpose.REGISTER
+    /** Short-lived temporary token returned by a 2FA login challenge. */
+    private var twoFactorToken: String = ""
     /** Set once the screen is done (success / cancel / expiry) so a re-created
      *  view never re-arms the pending state we just cleared. */
     private var exited: Boolean = false
@@ -63,6 +66,10 @@ class VerifyOtpFragment : Fragment() {
     private var isVerifying: Boolean = false
     private var isResending: Boolean = false
     private var backCallback: OnBackPressedCallback? = null
+    /** 2FA settings flow: true while the current-password condition is shown. */
+    private var passwordStage: Boolean = false
+    private var isSendingCode: Boolean = false
+    private var currentPasswordVisible: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -88,15 +95,18 @@ class VerifyOtpFragment : Fragment() {
         }
 
         binding.tvOtpEmail.text = email
+        applyPurposeCopy()
+        applyStageViews()
         setupOtpInput()
-        restoreOtpText(savedInstanceState)
+        if (!passwordStage) {
+            restoreOtpText(savedInstanceState)
+        }
 
         // Hero: bundled placeholder instantly, then the OTP film's backdrop
         // (database id -> TMDB w1280) + its "Scene from ..." caption.
         viewLifecycleOwner.lifecycleScope.launch {
             AuthHero.load(binding.ivHero, binding.tvHeroCredit, AuthHero.PAGE_OTP)
         }
-        adjustHeroGuideline()
 
         setupImmersiveStatusBar()
         setupClickListeners()
@@ -109,6 +119,66 @@ class VerifyOtpFragment : Fragment() {
         startResendCooldownFromStore()
     }
 
+    private fun isTwoFactorAction(): Boolean =
+        purpose == OtpPurpose.TWO_FACTOR_ENABLE || purpose == OtpPurpose.TWO_FACTOR_DISABLE
+
+    /** Shows either the password condition or the OTP condition. */
+    private fun applyStageViews() {
+        if (_binding == null) return
+        val showPassword = passwordStage && isTwoFactorAction()
+        binding.cardPassword.visibility = if (showPassword) View.VISIBLE else View.GONE
+        binding.btnSendCode.visibility = if (showPassword) View.VISIBLE else View.GONE
+        binding.otpView.visibility = if (showPassword) View.GONE else View.VISIBLE
+        binding.btnVerify.visibility = if (showPassword) View.GONE else View.VISIBLE
+        binding.btnResend.visibility = if (showPassword) View.GONE else View.VISIBLE
+        binding.tvOtpError.visibility = View.GONE
+        binding.progressBar.visibility = View.GONE
+        binding.tvVerifyStatus.visibility = View.GONE
+        if (showPassword) {
+            focusPasswordInput()
+        } else {
+            focusOtpInput()
+        }
+    }
+
+    /** Purpose-specific title/subtitle chosen from string resources. */
+    private fun applyPurposeCopy() {
+        if (_binding == null) return
+        if (passwordStage && isTwoFactorAction()) {
+            binding.tvTitle.text = getString(
+                when (purpose) {
+                    OtpPurpose.TWO_FACTOR_ENABLE -> R.string.otp_title_enable_2fa
+                    OtpPurpose.TWO_FACTOR_DISABLE -> R.string.otp_title_disable_2fa
+                    else -> R.string.otp_title_login_2fa
+                }
+            )
+            binding.tvSubtitle.text = getString(R.string.otp_password_instruction)
+            return
+        }
+        when (purpose) {
+            OtpPurpose.LOGIN_2FA -> {
+                binding.tvTitle.text = getString(R.string.otp_title_login_2fa)
+                binding.tvSubtitle.text = getString(R.string.otp_subtitle_login_2fa)
+            }
+            OtpPurpose.TWO_FACTOR_ENABLE -> {
+                binding.tvTitle.text = getString(R.string.otp_title_enable_2fa)
+                binding.tvSubtitle.text = getString(R.string.otp_subtitle_code_sent_to)
+            }
+            OtpPurpose.TWO_FACTOR_DISABLE -> {
+                binding.tvTitle.text = getString(R.string.otp_title_disable_2fa)
+                binding.tvSubtitle.text = getString(R.string.otp_subtitle_code_sent_to)
+            }
+            OtpPurpose.REGISTER -> {
+                binding.tvTitle.text = getString(R.string.otp_title_register)
+                binding.tvSubtitle.text = getString(R.string.otp_subtitle_register)
+            }
+            OtpPurpose.DELETE_ACCOUNT -> {
+                binding.tvTitle.text = getString(R.string.otp_title_delete_account)
+                binding.tvSubtitle.text = getString(R.string.otp_subtitle_code_sent_to)
+            }
+        }
+    }
+
     /**
      * Resolves the email + purpose to verify. Prefers the navigation arguments,
      * falls back to the locally-persisted pending state (process death /
@@ -117,6 +187,7 @@ class VerifyOtpFragment : Fragment() {
      */
     private fun resolveEmail(savedInstanceState: Bundle?): Boolean {
         email = arguments?.getString("email").orEmpty()
+        twoFactorToken = arguments?.getString("two_factor_token").orEmpty()
         val args = arguments
         // `purpose` is the canonical arg; `flow` is kept for older call sites.
         val requested = OtpPurpose.fromWire(args?.getString("purpose"))
@@ -152,20 +223,24 @@ class VerifyOtpFragment : Fragment() {
         // re-runs onViewCreated with the same args and must not reset the
         // expiry/cooldown timestamps).
         val existing = OtpStateStore.peek(requireContext())
-        if (!exited && (existing == null || existing.email != email || existing.flow != purpose.wire)) {
-            OtpStateStore.save(requireContext(), email, purpose)
+        val existingValid = existing != null &&
+            existing.email == email &&
+            existing.flow == purpose.wire &&
+            System.currentTimeMillis() <= existing.expiresAt
+
+        if (purpose == OtpPurpose.TWO_FACTOR_ENABLE || purpose == OtpPurpose.TWO_FACTOR_DISABLE) {
+            // Setting flow starts in the Password condition. A still-valid OTP
+            // state (config change / process death during the OTP condition)
+            // keeps the screen on the OTP condition instead.
+            passwordStage = savedInstanceState?.getBoolean(STATE_PASSWORD_STAGE)
+                ?: !existingValid
+        } else {
+            passwordStage = false
+            if (!exited && (existing == null || existing.email != email || existing.flow != purpose.wire)) {
+                OtpStateStore.save(requireContext(), email, purpose)
+            }
         }
         return true
-    }
-
-    /** Backdrop is ~38% of the screen on common phones (360x800dp); shorter
-     *  screens shrink ONLY the backdrop down to a 25% floor. */
-    private fun adjustHeroGuideline() {
-        val heightDp = resources.displayMetrics.heightPixels / resources.displayMetrics.density
-        val percent = (0.25f + (heightDp - 640f) * 0.13f / 160f).coerceIn(0.25f, 0.38f)
-        val lp = binding.guidelineHero.layoutParams as ConstraintLayout.LayoutParams
-        lp.guidePercent = percent
-        binding.guidelineHero.layoutParams = lp
     }
 
     private fun setupImmersiveStatusBar() {
@@ -227,18 +302,29 @@ class VerifyOtpFragment : Fragment() {
             exited = true
             OtpStateStore.clear(requireContext())
             viewModel.updateOtp("")
-            if (purpose == OtpPurpose.REGISTER) {
-                showSnackbar(
-                    "Kode OTP kedaluwarsa. Silakan daftar ulang untuk mendapatkan kode baru.",
-                    SnackbarType.ERROR
-                )
-                goToLogin()
-            } else {
-                showSnackbar(
-                    "Kode OTP kedaluwarsa. Silakan minta kode baru dari Pengaturan profil.",
-                    SnackbarType.ERROR
-                )
-                findNavController().navigateUp()
+            when (purpose) {
+                OtpPurpose.REGISTER -> {
+                    showSnackbar(
+                        "Kode OTP kedaluwarsa. Silakan daftar ulang untuk mendapatkan kode baru.",
+                        SnackbarType.ERROR
+                    )
+                    goToLogin()
+                }
+                OtpPurpose.LOGIN_2FA -> {
+                    showSnackbar(
+                        "Kode OTP kedaluwarsa. Silakan login kembali untuk mendapatkan kode baru.",
+                        SnackbarType.ERROR
+                    )
+                    goToLogin()
+                }
+                else -> {
+                    com.komputerkit.moview.ui.profile.TwoFactorFlowStore.clear()
+                    showSnackbar(
+                        "Kode OTP kedaluwarsa. Silakan minta kode baru dari Pengaturan profil.",
+                        SnackbarType.ERROR
+                    )
+                    findNavController().navigateUp()
+                }
             }
         }
     }
@@ -293,6 +379,7 @@ class VerifyOtpFragment : Fragment() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_OTP, currentOtp())
+        outState.putBoolean(STATE_PASSWORD_STAGE, passwordStage)
     }
 
     /** The 6-digit code straight from the library view. */
@@ -307,7 +394,7 @@ class VerifyOtpFragment : Fragment() {
     /** Focus the pin view and explicitly request the number keyboard. */
     private fun focusOtpInput() {
         binding.otpView.requestFocus()
-        binding.otpView.post {
+        binding.otpView.postDelayed({
             // Edge-to-edge: the insets controller is the reliable way to
             // toggle the IME; fall back to the classic IMM call.
             val controller = ViewCompat.getWindowInsetsController(requireView())
@@ -318,7 +405,32 @@ class VerifyOtpFragment : Fragment() {
                     .getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
                 imm.showSoftInput(binding.otpView, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
             }
-        }
+        }, 120L)
+    }
+
+    /** Restores the password field to hidden (used after leaving the password stage). */
+    private fun resetPasswordVisibility() {
+        if (_binding == null) return
+        currentPasswordVisible = false
+        binding.etCurrentPassword.inputType =
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        binding.btnToggleCurrentPassword.setImageResource(R.drawable.ic_visibility_off)
+    }
+
+    /** Focus the current-password field and show the keyboard. */
+    private fun focusPasswordInput() {
+        if (_binding == null) return
+        binding.etCurrentPassword.requestFocus()
+        binding.etCurrentPassword.postDelayed({
+            val controller = ViewCompat.getWindowInsetsController(requireView())
+            if (controller != null) {
+                controller.show(WindowInsetsCompat.Type.ime())
+            } else {
+                val imm = requireContext()
+                    .getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                imm.showSoftInput(binding.etCurrentPassword, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+            }
+        }, 120L)
     }
 
     /** Red borders on all boxes while an error is active; null restores normal colors. */
@@ -337,11 +449,11 @@ class VerifyOtpFragment : Fragment() {
     private fun setupClickListeners() {
         // Both the in-page back button and the system back gesture/button go
         // through the same confirmation so an accidental exit is prevented.
-        binding.btnBack.setOnClickListener { confirmExit() }
+        binding.btnBack.setOnClickListener { handleBack() }
 
         backCallback = object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                confirmExit()
+                handleBack()
             }
         }
         // Tied to viewLifecycleOwner so it is removed automatically in
@@ -355,15 +467,98 @@ class VerifyOtpFragment : Fragment() {
         binding.btnResend.setOnClickListener {
             performResend()
         }
+
+        binding.btnSendCode.setOnClickListener {
+            submitPasswordAndSendCode()
+        }
+
+        binding.btnToggleCurrentPassword.setOnClickListener {
+            currentPasswordVisible = !currentPasswordVisible
+            binding.etCurrentPassword.inputType = if (currentPasswordVisible) {
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            } else {
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            }
+            binding.btnToggleCurrentPassword.setImageResource(
+                if (currentPasswordVisible) R.drawable.ic_visibility else R.drawable.ic_visibility_off
+            )
+            binding.etCurrentPassword.setSelection(binding.etCurrentPassword.text.length)
+        }
+    }
+
+    /** Back: OTP condition returns to the Password condition (2FA settings);
+     *  everywhere else the existing exit confirmation applies. */
+    private fun handleBack() {
+        if (isTwoFactorAction() && !passwordStage) {
+            OtpStateStore.clear(requireContext())
+            com.komputerkit.moview.ui.profile.TwoFactorFlowStore.clear()
+            clearOtp()
+            setOtpErrorBorder(false)
+            binding.etCurrentPassword.setText("")
+            resetPasswordVisibility()
+            passwordStage = true
+            applyStageViews()
+            applyPurposeCopy()
+            return
+        }
+        confirmExit()
+    }
+
+    /** Password condition: validates the current password on the server and,
+     *  on success, switches to the OTP condition with a fresh code. */
+    private fun submitPasswordAndSendCode() {
+        if (isSendingCode) return
+        val password = binding.etCurrentPassword.text?.toString().orEmpty()
+        if (password.isEmpty()) {
+            showSnackbar("Password saat ini wajib diisi", SnackbarType.ERROR)
+            focusPasswordInput()
+            return
+        }
+        val enable = purpose == OtpPurpose.TWO_FACTOR_ENABLE
+        isSendingCode = true
+        binding.btnSendCode.isEnabled = false
+        binding.btnSendCode.text = "Mengirim..."
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            val result = if (enable) {
+                authRepository.requestTwoFactorEnableOtp(password)
+            } else {
+                authRepository.requestTwoFactorDisableOtp(password)
+            }
+            if (!isAdded || _binding == null) return@launch
+            isSendingCode = false
+            binding.btnSendCode.isEnabled = true
+            binding.btnSendCode.text = "Kirim Kode"
+            result
+                .onSuccess {
+                    com.komputerkit.moview.ui.profile.TwoFactorFlowStore.set(password, enable)
+                    OtpStateStore.save(requireContext(), email, purpose)
+                    binding.etCurrentPassword.setText("")
+                    resetPasswordVisibility()
+                    passwordStage = false
+                    applyStageViews()
+                    applyPurposeCopy()
+                    clearOtp()
+                    startResendCooldownFromStore()
+                }
+                .onFailure { error ->
+                    val message = ErrorMessage.fromApi(error, "Gagal mengirim kode OTP. Coba lagi.")
+                        ?: "Gagal mengirim kode OTP. Coba lagi."
+                    showSnackbar(message, SnackbarType.ERROR)
+                }
+        }
     }
 
     /** Asks before discarding the in-flight verification. */
     private fun confirmExit() {
         if (_binding == null) return
-        val message = if (purpose == OtpPurpose.REGISTER) {
-            "Proses verifikasi akan dihentikan. Kamu bisa mendaftar lagi kapan saja untuk mendapatkan kode baru."
-        } else {
-            "Proses verifikasi akan dihentikan. Kamu bisa memulai ulang dari Pengaturan profil kapan saja."
+        val message = when (purpose) {
+            OtpPurpose.REGISTER ->
+                "Proses verifikasi akan dihentikan. Kamu bisa mendaftar lagi kapan saja untuk mendapatkan kode baru."
+            OtpPurpose.LOGIN_2FA ->
+                "Proses verifikasi akan dihentikan. Kamu bisa login lagi kapan saja untuk mendapatkan kode baru."
+            else ->
+                "Proses verifikasi akan dihentikan. Kamu bisa memulai ulang dari Pengaturan profil kapan saja."
         }
         AppBottomSheet.confirm(
             context = requireContext(),
@@ -379,10 +574,13 @@ class VerifyOtpFragment : Fragment() {
     private fun cancelVerification() {
         exited = true
         OtpStateStore.clear(requireContext())
+        if (purpose == OtpPurpose.TWO_FACTOR_ENABLE || purpose == OtpPurpose.TWO_FACTOR_DISABLE) {
+            com.komputerkit.moview.ui.profile.TwoFactorFlowStore.clear()
+        }
         viewModel.updateOtp("")
-        // Delete-account verification simply goes back to Edit Profile — only
-        // Sign-Up belongs on Sign-Up/Login.
-        if (purpose != OtpPurpose.REGISTER) {
+        // Delete-account / 2FA settings verification simply goes back to Edit
+        // Profile — only Sign-Up and 2FA login belong on Login.
+        if (purpose != OtpPurpose.REGISTER && purpose != OtpPurpose.LOGIN_2FA) {
             findNavController().navigateUp()
             return
         }
@@ -444,6 +642,9 @@ class VerifyOtpFragment : Fragment() {
         when (purpose) {
             OtpPurpose.REGISTER -> verifyRegisterCode(code)
             OtpPurpose.DELETE_ACCOUNT -> verifyActionCode(code)
+            OtpPurpose.LOGIN_2FA -> verifyLogin2faCode(code)
+            OtpPurpose.TWO_FACTOR_ENABLE -> verifyTwoFactorActionCode(code, enable = true)
+            OtpPurpose.TWO_FACTOR_DISABLE -> verifyTwoFactorActionCode(code, enable = false)
         }
     }
 
@@ -538,6 +739,95 @@ class VerifyOtpFragment : Fragment() {
         }
     }
 
+    /** 2FA login: a valid code exchanges the temp token for a real session. */
+    private fun verifyLogin2faCode(code: String) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            authRepository.verifyTwoFactorLogin(twoFactorToken, code)
+                .onSuccess { loginData ->
+                    if (!isAdded || _binding == null) return@onSuccess
+                    isVerifying = false
+                    exited = true
+                    OtpStateStore.clear(requireContext())
+                    viewModel.updateOtp("")
+                    saveLoginState(
+                        loginData.email,
+                        loginData.username,
+                        loginData.token,
+                        loginData.userId
+                    )
+                    showLoading(false)
+                    showSnackbar("Selamat datang, ${loginData.username}!", SnackbarType.SUCCESS)
+                    afterKeyboardHidden {
+                        applyImmersiveStatusBar(false)
+                        val navOptions = NavOptions.Builder()
+                            .setPopUpTo(navControllerStartId(), false)
+                            .setLaunchSingleTop(true)
+                            .setEnterAnim(R.anim.fade_through_in)
+                            .setExitAnim(R.anim.fade_through_out)
+                            .setPopEnterAnim(R.anim.fade_through_in)
+                            .setPopExitAnim(R.anim.fade_through_out)
+                            .build()
+                        findNavController().navigate(R.id.navigation_home, null, navOptions)
+                    }
+                }
+                .onFailure { error ->
+                    if (!isAdded || _binding == null) return@onFailure
+                    isVerifying = false
+                    showLoading(false)
+                    startResendCooldownFromStore()
+                    val message = ErrorMessage.fromApi(error, "Kode OTP salah. Coba lagi.")
+                        ?: "Kode OTP salah. Coba lagi."
+                    showSnackbar(message, SnackbarType.ERROR)
+                    setOtpErrorBorder(true)
+                }
+        }
+    }
+
+    /** Enable / disable 2FA: confirms the OTP and returns to Settings with the
+     *  new switch value. Disable re-sends the in-memory current password. */
+    private fun verifyTwoFactorActionCode(code: String, enable: Boolean) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val result = if (enable) {
+                authRepository.confirmTwoFactorEnable(code)
+            } else {
+                val pw = com.komputerkit.moview.ui.profile.TwoFactorFlowStore.password
+                if (pw.isNullOrEmpty()) {
+                    Result.failure(Exception("Password tidak tersedia. Mulai ulang dari Pengaturan profil."))
+                } else {
+                    authRepository.confirmTwoFactorDisable(pw, code)
+                }
+            }
+
+            if (!isAdded || _binding == null) return@launch
+            isVerifying = false
+            result
+                .onSuccess {
+                    exited = true
+                    OtpStateStore.clear(requireContext())
+                    com.komputerkit.moview.ui.profile.TwoFactorFlowStore.clear()
+                    viewModel.updateOtp("")
+                    showLoading(false)
+                    showSnackbar(
+                        if (enable) "Autentikasi dua faktor berhasil diaktifkan"
+                        else "Autentikasi dua faktor dinonaktifkan",
+                        SnackbarType.SUCCESS
+                    )
+                    findNavController().previousBackStackEntry
+                        ?.savedStateHandle
+                        ?.set("two_factor_enabled", enable)
+                    findNavController().navigateUp()
+                }
+                .onFailure { error ->
+                    showLoading(false)
+                    startResendCooldownFromStore()
+                    val message = ErrorMessage.fromApi(error, "Kode OTP salah. Coba lagi.")
+                        ?: "Kode OTP salah. Coba lagi."
+                    showSnackbar(message, SnackbarType.ERROR)
+                    setOtpErrorBorder(true)
+                }
+        }
+    }
+
     /** True for server answers that mean "this code is unusable from now on". */
     private fun isDeadOtpError(error: Throwable?): Boolean = when (ErrorMessage.codeOf(error)) {
         401, 403 -> true
@@ -577,6 +867,23 @@ class VerifyOtpFragment : Fragment() {
             val result = when (purpose) {
                 OtpPurpose.DELETE_ACCOUNT -> authRepository.requestDeleteAccountOtp(email)
                 OtpPurpose.REGISTER -> authRepository.resendOtp(email)
+                OtpPurpose.LOGIN_2FA -> authRepository.resendTwoFactorLogin(twoFactorToken)
+                OtpPurpose.TWO_FACTOR_ENABLE -> {
+                    val pw = com.komputerkit.moview.ui.profile.TwoFactorFlowStore.password
+                    if (pw.isNullOrEmpty()) {
+                        Result.failure(Exception("Password tidak tersedia. Mulai ulang dari Pengaturan profil."))
+                    } else {
+                        authRepository.requestTwoFactorEnableOtp(pw)
+                    }
+                }
+                OtpPurpose.TWO_FACTOR_DISABLE -> {
+                    val pw = com.komputerkit.moview.ui.profile.TwoFactorFlowStore.password
+                    if (pw.isNullOrEmpty()) {
+                        Result.failure(Exception("Password tidak tersedia. Mulai ulang dari Pengaturan profil."))
+                    } else {
+                        authRepository.requestTwoFactorDisableOtp(pw)
+                    }
+                }
             }
 
             if (!isAdded || _binding == null) return@launch
@@ -687,5 +994,6 @@ class VerifyOtpFragment : Fragment() {
 
     companion object {
         private const val STATE_OTP = "state_otp"
+        private const val STATE_PASSWORD_STAGE = "state_password_stage"
     }
 }

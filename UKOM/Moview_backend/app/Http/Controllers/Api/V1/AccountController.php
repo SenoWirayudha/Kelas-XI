@@ -8,6 +8,7 @@ use App\Models\EmailOtp;
 use App\Models\PasswordResetToken;
 use App\Rules\StrongPassword;
 use App\Services\BrevoMailer;
+use App\Services\LoginHistoryService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -101,7 +102,7 @@ class AccountController extends Controller
                 'Ganti Password',
                 'gunakan kode di bawah ini untuk mengganti password akun Moview-mu.',
                 'Kalau kamu tidak meminta ganti password, abaikan email ini — password kamu tidak berubah.',
-                $request->ip()
+                LoginHistoryService::clientIp($request)
             );
 
             if (! $sent) {
@@ -262,7 +263,7 @@ class AccountController extends Controller
                 'Hapus Akun',
                 'gunakan kode di bawah ini untuk mengonfirmasi penghapusan akun Moview-mu. Tindakan ini permanen.',
                 'Kalau kamu tidak meminta penghapusan akun, abaikan email ini dan segera ganti password.',
-                $request->ip()
+                LoginHistoryService::clientIp($request)
             );
 
             if (! $sent) {
@@ -488,7 +489,7 @@ class AccountController extends Controller
 
         $username = $user->username ?: 'there';
         $ttl = EmailOtp::TTL_MINUTES;
-        $ipAddress = $ipAddress ?: request()->ip();
+        $ipAddress = $ipAddress ?: LoginHistoryService::clientIp(request());
 
         $sent = app(BrevoMailer::class)->send(
             $email,

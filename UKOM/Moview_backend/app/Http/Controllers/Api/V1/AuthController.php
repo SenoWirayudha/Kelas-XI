@@ -8,6 +8,7 @@ use App\Rules\StrongPassword;
 use App\Services\BrevoMailer;
 use App\Services\LoginHistoryService;
 use App\Services\TurnstileService;
+use App\Services\TwoFactorOtpService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
@@ -54,7 +55,7 @@ class AuthController extends Controller
         $identifier = ltrim($identifier, '@');
 
         // Brute-force guard: 5 failures lock the IP and the account for 15 minutes.
-        $ipKey = 'api-login-ip:' . $request->ip();
+        $ipKey = 'api-login-ip:' . LoginHistoryService::clientIp($request);
         $accountKey = 'api-login-account:' . sha1(mb_strtolower($identifier));
         $lockedKey = RateLimiter::tooManyAttempts($ipKey, 5) ? $ipKey
             : (RateLimiter::tooManyAttempts($accountKey, 5) ? $accountKey : null);
@@ -125,6 +126,13 @@ class AuthController extends Controller
 
             RateLimiter::clear($ipKey);
             RateLimiter::clear($accountKey);
+
+            // Two-factor auth: email/password accounts with 2FA enabled get an
+            // OTP challenge instead of a session token.
+            if ((bool) ($user->two_factor_enabled ?? false)
+                && ($user->auth_provider ?? 'manual') !== 'google') {
+                return $this->startTwoFactorChallenge($request, $user);
+            }
 
             // Generate simple token (in production, use Laravel Sanctum or JWT)
             $token = base64_encode($user->id . '|' . time() . '|' . uniqid());
@@ -244,7 +252,7 @@ class AuthController extends Controller
                 'username' => $request->username,
                 // Stored hashed — plaintext never leaves this request.
                 'password' => Hash::make($request->password),
-            ], null, $request->ip());
+            ], null, LoginHistoryService::clientIp($request));
 
             if (! $sent) {
                 return response()->json([
@@ -476,7 +484,7 @@ class AuthController extends Controller
         RateLimiter::hit($hourKey, 3600);
 
         try {
-            $sent = $this->issueOtp($email, $record->payload, $record, $request->ip());
+            $sent = $this->issueOtp($email, $record->payload, $record, LoginHistoryService::clientIp($request));
 
             if (! $sent) {
                 RateLimiter::clear($key);
@@ -528,7 +536,7 @@ class AuthController extends Controller
 
         $username = (string) ($payload['username'] ?? '');
         $ttl = EmailOtp::TTL_MINUTES;
-        $ipAddress = $ipAddress ?: request()->ip();
+        $ipAddress = $ipAddress ?: LoginHistoryService::clientIp(request());
 
         $sent = app(BrevoMailer::class)->send(
             $email,
@@ -776,6 +784,231 @@ class AuthController extends Controller
                 'message' => 'Google login failed: ' . $e->getMessage()
             ], 500);
         }
+    }
+
+    /**
+     * Starts a 2FA login challenge: emails a purpose-bound OTP and returns a
+     * short-lived temporary token bound to that OTP record. No session token
+     * is issued and no login history row is written until the code verifies.
+     */
+    private function startTwoFactorChallenge(Request $request, object $user)
+    {
+        $email = strtolower(trim((string) $user->email));
+
+        $hourKey = 'otp-hour:two_factor:' . sha1($email);
+        if (RateLimiter::tooManyAttempts($hourKey, 5)) {
+            $minutes = max(1, (int) ceil(RateLimiter::availableIn($hourKey) / 60));
+
+            return response()->json([
+                'success' => false,
+                'message' => "Terlalu banyak permintaan kode untuk email ini. Coba lagi dalam {$minutes} menit.",
+            ], 429);
+        }
+        RateLimiter::hit($hourKey, 3600);
+
+        $tempToken = bin2hex(random_bytes(32));
+
+        $sent = app(TwoFactorOtpService::class)->issue(
+            $email,
+            $user,
+            TwoFactorOtpService::ACTION_LOGIN,
+            ['temp_token' => hash('sha256', $tempToken)],
+            LoginHistoryService::clientIp($request)
+        );
+
+        if (! $sent) {
+            RateLimiter::clear($hourKey);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Kode OTP gagal dikirim ke emailmu. Coba lagi beberapa saat lagi.',
+            ], 502);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Kode OTP sudah dikirim ke emailmu.',
+            'data' => [
+                'requires_two_factor' => true,
+                'two_factor_token' => $tempToken,
+                'email' => $email,
+                'expires_in' => EmailOtp::TTL_MINUTES * 60,
+            ],
+        ]);
+    }
+
+    /**
+     * POST /api/v1/login/verify-2fa — finishes a 2FA login by verifying the
+     * short-lived temporary token + 6-digit OTP. Only now is the real session
+     * token issued and the login written to riwayat login.
+     */
+    public function verifyTwoFactorLogin(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'two_factor_token' => 'required|string',
+            'code' => 'required|string|regex:/^\d{6}$/',
+        ], [
+            'two_factor_token.required' => 'Sesi verifikasi tidak ditemukan. Silakan login kembali.',
+            'code.required' => 'Kode OTP wajib diisi.',
+            'code.regex' => 'Kode OTP harus 6 digit angka.',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => $validator->errors()->first(),
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        $service = app(TwoFactorOtpService::class);
+        $record = $service->pendingByTempToken((string) $request->input('two_factor_token'));
+
+        if (! $record) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Sesi verifikasi tidak ditemukan atau sudah kedaluwarsa. Silakan login kembali.',
+            ], 422);
+        }
+
+        $error = $service->consume($record, (string) $request->input('code'));
+        if ($error !== null) {
+            return response()->json([
+                'success' => false,
+                'message' => $error,
+            ], 422);
+        }
+
+        $userId = $service->userIdOf($record);
+        $user = DB::table('users')->where('id', $userId)->first();
+
+        if (! $user || $user->status !== 'active') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Akun kamu sedang tidak aktif.',
+            ], 403);
+        }
+
+        if ($webOnlyMessage = $this->webOnlyRoleMessage($user->role ?? null)) {
+            return response()->json([
+                'success' => false,
+                'message' => $webOnlyMessage,
+            ], 403);
+        }
+
+        $token = bin2hex(random_bytes(32)) . '|' . time() . '|' . uniqid();
+
+        DB::table('users')
+            ->where('id', $user->id)
+            ->update([
+                'remember_token' => $token,
+                'updated_at' => now(),
+            ]);
+
+        LoginHistoryService::record($request, (int) $user->id, LoginHistoryService::METHOD_EMAIL);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Login successful',
+            'data' => [
+                'user' => [
+                    'id' => $user->id,
+                    'username' => $user->username,
+                    'email' => $user->email,
+                    'role' => $user->role,
+                    'joined_at' => $user->joined_at,
+                    'auth_provider' => $user->auth_provider ?? 'manual',
+                ],
+                'token' => $token,
+            ],
+        ]);
+    }
+
+    /**
+     * POST /api/v1/login/resend-2fa — sends a fresh login-challenge OTP for
+     * the same temporary token (60-second cooldown + hourly send cap).
+     */
+    public function resendTwoFactorLogin(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'two_factor_token' => 'required|string',
+        ], [
+            'two_factor_token.required' => 'Sesi verifikasi tidak ditemukan. Silakan login kembali.',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => $validator->errors()->first(),
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        $plainToken = (string) $request->input('two_factor_token');
+        $service = app(TwoFactorOtpService::class);
+        $record = $service->pendingByTempToken($plainToken);
+
+        if (! $record) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Sesi verifikasi tidak ditemukan atau sudah kedaluwarsa. Silakan login kembali.',
+            ], 422);
+        }
+
+        $email = strtolower(trim((string) $record->email));
+        $user = DB::table('users')->where('id', $service->userIdOf($record))->first();
+
+        if (! $user || $user->status !== 'active') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Akun kamu sedang tidak aktif.',
+            ], 403);
+        }
+
+        $cooldownKey = 'two-factor-login-resend:' . hash('sha256', $plainToken);
+        if (RateLimiter::tooManyAttempts($cooldownKey, 1)) {
+            $seconds = max(1, RateLimiter::availableIn($cooldownKey));
+
+            return response()->json([
+                'success' => false,
+                'message' => "Tunggu {$seconds} detik sebelum meminta kode baru.",
+            ], 429);
+        }
+
+        $hourKey = 'otp-hour:two_factor:' . sha1($email);
+        if (RateLimiter::tooManyAttempts($hourKey, 5)) {
+            $minutes = max(1, (int) ceil(RateLimiter::availableIn($hourKey) / 60));
+
+            return response()->json([
+                'success' => false,
+                'message' => "Terlalu banyak permintaan kode untuk email ini. Coba lagi dalam {$minutes} menit.",
+            ], 429);
+        }
+
+        RateLimiter::hit($cooldownKey, 60);
+        RateLimiter::hit($hourKey, 3600);
+
+        $sent = $service->issue(
+            $email,
+            $user,
+            TwoFactorOtpService::ACTION_LOGIN,
+            ['temp_token' => hash('sha256', $plainToken)],
+            LoginHistoryService::clientIp($request)
+        );
+
+        if (! $sent) {
+            RateLimiter::clear($cooldownKey);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Kode OTP gagal dikirim ke emailmu. Coba lagi beberapa saat lagi.',
+            ], 502);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Kode OTP baru sudah dikirim ke emailmu.',
+        ]);
     }
 
     private function webOnlyRoleMessage(?string $role): ?string

@@ -25,6 +25,7 @@ import com.google.android.gms.common.api.ApiException
 import com.komputerkit.moview.R
 import com.komputerkit.moview.databinding.FragmentLoginBinding
 import com.komputerkit.moview.data.repository.AuthRepository
+import com.komputerkit.moview.data.repository.LoginOutcome
 import com.komputerkit.moview.util.AuthSession
 import com.komputerkit.moview.util.ErrorMessage
 import com.komputerkit.moview.util.TurnstileWebView
@@ -94,7 +95,6 @@ class LoginFragment : Fragment() {
         // Hero image: bundled default backdrop of Wildwood (film 242),
         // shown instantly without a network request.
         binding.ivHero.setImageResource(R.drawable.auth_backdrop_wildwood)
-        adjustHeroGuideline()
 
         // Keep the bottom of the page above the navigation bar so the link is reachable.
         // The hero itself bleeds behind the status bar (no top padding).
@@ -164,13 +164,6 @@ class LoginFragment : Fragment() {
     /** Backdrop is ~26% of the screen on common phones (360x800dp) so Login
      *  and Google stay visible without scrolling; shorter screens shrink ONLY
      *  the backdrop down to a 24% floor (fields/buttons stay full size). */
-    private fun adjustHeroGuideline() {
-        val heightDp = resources.displayMetrics.heightPixels / resources.displayMetrics.density
-        val percent = (0.24f + (heightDp - 640f) * 0.02f / 160f).coerceIn(0.24f, 0.26f)
-        val lp = binding.guidelineHero.layoutParams as ConstraintLayout.LayoutParams
-        lp.guidePercent = percent
-        binding.guidelineHero.layoutParams = lp
-    }
 
     private fun setupClickListeners() {
         binding.btnTogglePassword.setOnClickListener {
@@ -287,16 +280,32 @@ class LoginFragment : Fragment() {
             // A Turnstile token is single-use: always drop it after a submit.
             turnstile?.reset()
 
-            result.onSuccess { loginData ->
-                // Save login state
-                saveLoginState(loginData.email, loginData.username, loginData.token, loginData.userId, provider = "email")
+            result.onSuccess { outcome ->
+                when (outcome) {
+                    is LoginOutcome.Session -> {
+                        val loginData = outcome.data
+                        // Save login state
+                        saveLoginState(loginData.email, loginData.username, loginData.token, loginData.userId, provider = "email")
 
-                showLoading(false)
-                showSnackbar("Selamat datang, ${loginData.username}!", SnackbarType.SUCCESS)
+                        showLoading(false)
+                        showSnackbar("Selamat datang, ${loginData.username}!", SnackbarType.SUCCESS)
 
-                // Navigate to home once the keyboard is actually closed.
-                binding.root.hideImeAndThen {
-                    findNavController().navigate(R.id.action_login_to_home)
+                        // Navigate to home once the keyboard is actually closed.
+                        binding.root.hideImeAndThen {
+                            findNavController().navigate(R.id.action_login_to_home)
+                        }
+                    }
+                    is LoginOutcome.TwoFactorRequired -> {
+                        showLoading(false)
+                        findNavController().navigate(
+                            R.id.action_login_to_verifyOtp,
+                            Bundle().apply {
+                                putString("email", outcome.email)
+                                putString("purpose", OtpPurpose.LOGIN_2FA.wire)
+                                putString("two_factor_token", outcome.tempToken)
+                            }
+                        )
+                    }
                 }
             }.onFailure { error ->
                 showLoading(false)

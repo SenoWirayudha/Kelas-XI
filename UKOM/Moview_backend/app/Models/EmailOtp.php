@@ -23,6 +23,7 @@ class EmailOtp extends Model
     public const PURPOSE_REGISTER = 'register';
     public const PURPOSE_CHANGE_PASSWORD = 'change_password';
     public const PURPOSE_DELETE_ACCOUNT = 'delete_account';
+    public const PURPOSE_TWO_FACTOR = 'two_factor';
 
     public $timestamps = false;
 

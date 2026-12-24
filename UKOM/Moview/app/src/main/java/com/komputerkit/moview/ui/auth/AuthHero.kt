@@ -1,11 +1,11 @@
 package com.komputerkit.moview.ui.auth
 
+import android.content.Context
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.annotation.DrawableRes
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.engine.DiskCacheStrategy
-import com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions
 import com.komputerkit.moview.R
 import com.komputerkit.moview.data.api.HeroCreditDto
 import com.komputerkit.moview.data.repository.AuthRepository
@@ -13,16 +13,12 @@ import com.komputerkit.moview.util.ServerConfig
 
 /**
  * Shared hero (backdrop + "Scene from ..." caption) loader for the auth
- * screens other than Login.
+ * screens.
  *
- * Each screen's backdrop is bundled in the APK (drawable-nodpi) exactly like
- * Login's Wildwood: it paints on the very first frame, so there is no dark
- * flash and no network wait. The image is the database backdrop of that
- * screen's backdrop id (TMDB w1280 for the TMDB ones).
- *
- * The backend (auth-hero-credits) is still consulted afterwards so the credit
- * follows the DB film row, and Glide caches that HD image on disk+memory
- * (DiskCacheStrategy.ALL) for later visits.
+ * Each screen's backdrop is bundled in the APK (drawable-nodpi) so it paints
+ * on the very first frame, with no dark flash and no network wait. The final
+ * image swaps in WITHOUT a crossfade so the ImageView is never animated or
+ * re-measured while the keyboard/window is still settling on cold start.
  */
 internal object AuthHero {
 
@@ -39,7 +35,8 @@ internal object AuthHero {
     suspend fun load(hero: ImageView, caption: TextView, page: String) {
         val bundled = bundledBackdrop(page) ?: return
 
-        // Instant first frame — same behaviour as Login's Wildwood.
+        // Keep the crop mode fixed before any drawable is set.
+        hero.scaleType = ImageView.ScaleType.CENTER_CROP
         hero.setImageResource(bundled)
         caption.text = bundledCaption(page)
 
@@ -56,13 +53,35 @@ internal object AuthHero {
         val url = film.backdrop_url?.takeIf { it.isNotBlank() } ?: return
         Glide.with(hero)
             .load(ServerConfig.fixUrl(url))
-            .placeholder(bundled)
-            .error(bundled)
             .diskCacheStrategy(DiskCacheStrategy.ALL)
             .centerCrop()
-            .transition(DrawableTransitionOptions.withCrossFade(200))
+            // No crossfade: the swap is instant so the header never scales
+            // between the bundled bitmap and the downloaded one.
+            .dontAnimate()
             .into(hero)
     }
+
+    /**
+     * Warms Glide's cache for every auth backdrop at app start. Called from
+     * MainActivity.onCreate so the first auth screen already has the image
+     * ready during a cold start.
+     */
+    fun preload(context: Context) {
+        val appContext = context.applicationContext
+        bundledBackdrops().forEach { resId ->
+            Glide.with(appContext)
+                .load(resId)
+                .diskCacheStrategy(DiskCacheStrategy.ALL)
+                .preload()
+        }
+    }
+
+    private fun bundledBackdrops(): List<Int> = listOf(
+        R.drawable.auth_backdrop_wildwood,
+        R.drawable.auth_backdrop_register,
+        R.drawable.auth_backdrop_forgot,
+        R.drawable.auth_backdrop_otp
+    )
 
     @DrawableRes
     private fun bundledBackdrop(page: String): Int? = when (page) {

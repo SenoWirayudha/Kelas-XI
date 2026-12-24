@@ -544,8 +544,36 @@ data class DeleteAccountRequest(
 )
 
 data class LoginResponse(
-    val user: UserInfoDto,
-    val token: String
+    val user: UserInfoDto? = null,
+    val token: String? = null,
+    // 2FA challenge: no user/token yet, only a short-lived temporary token.
+    val requires_two_factor: Boolean = false,
+    val two_factor_token: String? = null,
+    val email: String? = null,
+    val expires_in: Int? = null
+)
+
+// --- Two-factor authentication ---
+data class TwoFactorVerifyRequest(
+    val two_factor_token: String,
+    val code: String
+)
+
+data class TwoFactorResendRequest(
+    val two_factor_token: String
+)
+
+data class TwoFactorPasswordRequest(
+    val password: String
+)
+
+data class TwoFactorEnableRequest(
+    val code: String
+)
+
+data class TwoFactorDisableRequest(
+    val password: String,
+    val code: String
 )
 
 data class UserInfoDto(
@@ -575,7 +603,9 @@ data class UserBasicInfoDto(
     /** "google" for Google Sign-In accounts, otherwise "manual". */
     val auth_provider: String? = null,
     /** Official (verified) account: shows the badge next to the name. */
-    val is_official: Boolean = false
+    val is_official: Boolean = false,
+    /** Email/password accounts: whether login requires an emailed OTP. */
+    val two_factor_enabled: Boolean = false
 )
 
 data class ProfileInfoDto(

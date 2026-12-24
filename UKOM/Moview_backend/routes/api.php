@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\V1\MovieMediaController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\AccountController;
+use App\Http\Controllers\Api\V1\TwoFactorController;
 use App\Http\Controllers\Api\V1\LoginHistoryController;
 use App\Http\Controllers\Api\V1\ForgotPasswordController;
 use App\Http\Controllers\Api\V1\ProfileController;
@@ -32,6 +33,14 @@ Route::prefix('v1')->group(function () {
     Route::post('/register/verify-otp', [AuthController::class, 'verifyOtp'])->middleware('throttle:10,1');
     Route::post('/register/resend-otp', [AuthController::class, 'resendOtp'])->middleware('throttle:10,1');
     Route::post('/login', [AuthController::class, 'login']);
+    Route::post('/login/verify-2fa', [AuthController::class, 'verifyTwoFactorLogin'])->middleware('throttle:10,1');
+    Route::post('/login/resend-2fa', [AuthController::class, 'resendTwoFactorLogin'])->middleware('throttle:10,1');
+
+    // Two-factor authentication settings (signed-in email/password accounts)
+    Route::post('/two-factor/enable/request-otp', [TwoFactorController::class, 'requestEnableOtp'])->middleware('throttle:10,1');
+    Route::post('/two-factor/enable', [TwoFactorController::class, 'enable'])->middleware('throttle:10,1');
+    Route::post('/two-factor/disable/request-otp', [TwoFactorController::class, 'requestDisableOtp'])->middleware('throttle:10,1');
+    Route::post('/two-factor/disable', [TwoFactorController::class, 'disable'])->middleware('throttle:10,1');
     Route::post('/google-login', [AuthController::class, 'googleLogin']);
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);

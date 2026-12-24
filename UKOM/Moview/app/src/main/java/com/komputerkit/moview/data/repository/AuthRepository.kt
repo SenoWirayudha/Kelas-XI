@@ -12,6 +12,11 @@ import com.komputerkit.moview.data.api.LoginRequest
 import com.komputerkit.moview.data.api.RegisterRequest
 import com.komputerkit.moview.data.api.ResendOtpRequest
 import com.komputerkit.moview.data.api.RetrofitClient
+import com.komputerkit.moview.data.api.TwoFactorDisableRequest
+import com.komputerkit.moview.data.api.TwoFactorEnableRequest
+import com.komputerkit.moview.data.api.TwoFactorPasswordRequest
+import com.komputerkit.moview.data.api.TwoFactorResendRequest
+import com.komputerkit.moview.data.api.TwoFactorVerifyRequest
 import com.komputerkit.moview.data.api.VerifyOtpRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -46,14 +51,16 @@ class AuthRepository {
         try {
             val response = apiService.verifyOtp(VerifyOtpRequest(email, code))
             
-            if (response.success && response.data != null) {
+            val user = response.data?.user
+            val token = response.data?.token
+            if (response.success && user != null && token != null) {
                 val loginData = LoginData(
-                    userId = response.data.user.id,
-                    username = response.data.user.username,
-                    email = response.data.user.email,
-                    role = response.data.user.role,
-                    token = response.data.token,
-                    joinedAt = response.data.user.joined_at
+                    userId = user.id,
+                    username = user.username,
+                    email = user.email,
+                    role = user.role,
+                    token = token,
+                    joinedAt = user.joined_at
                 )
                 Result.success(loginData)
             } else {
@@ -80,24 +87,132 @@ class AuthRepository {
         }
     }
     
-    suspend fun login(identifier: String, password: String, turnstileToken: String? = null): Result<LoginData> = withContext(Dispatchers.IO) {
+    suspend fun login(identifier: String, password: String, turnstileToken: String? = null): Result<LoginOutcome> = withContext(Dispatchers.IO) {
         try {
             val request = LoginRequest(identifier, password, turnstileToken)
             val response = apiService.login(request)
-            
-            if (response.success && response.data != null) {
-                val loginData = LoginData(
-                    userId = response.data.user.id,
-                    username = response.data.user.username,
-                    email = response.data.user.email,
-                    role = response.data.user.role,
-                    token = response.data.token,
-                    joinedAt = response.data.user.joined_at
-                )
-                Result.success(loginData)
+            val data = response.data
+
+            if (response.success && data != null) {
+                // 2FA: server returned a short-lived temp token instead of a session.
+                if (data.requires_two_factor) {
+                    val tempToken = data.two_factor_token
+                    if (tempToken.isNullOrBlank()) {
+                        Result.failure(Exception("Gagal memulai verifikasi dua faktor"))
+                    } else {
+                        Result.success(
+                            LoginOutcome.TwoFactorRequired(
+                                email = data.email.orEmpty(),
+                                tempToken = tempToken
+                            )
+                        )
+                    }
+                } else {
+                    val user = data.user
+                    val token = data.token
+                    if (user != null && token != null) {
+                        Result.success(
+                            LoginOutcome.Session(
+                                LoginData(
+                                    userId = user.id,
+                                    username = user.username,
+                                    email = user.email,
+                                    role = user.role,
+                                    token = token,
+                                    joinedAt = user.joined_at
+                                )
+                            )
+                        )
+                    } else {
+                        Result.failure(Exception(response.message ?: "Login failed"))
+                    }
+                }
             } else {
                 Result.failure(Exception(response.message ?: "Login failed"))
             }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            Result.failure(e)
+        }
+    }
+
+    /** 2FA login step 2: verifies the temp token + emailed OTP and returns the
+     *  real session. Login history is recorded by the server only here. */
+    suspend fun verifyTwoFactorLogin(tempToken: String, code: String): Result<LoginData> = withContext(Dispatchers.IO) {
+        try {
+            val response = apiService.verifyTwoFactorLogin(TwoFactorVerifyRequest(tempToken, code))
+            val user = response.data?.user
+            val token = response.data?.token
+            if (response.success && user != null && token != null) {
+                Result.success(
+                    LoginData(
+                        userId = user.id,
+                        username = user.username,
+                        email = user.email,
+                        role = user.role,
+                        token = token,
+                        joinedAt = user.joined_at
+                    )
+                )
+            } else {
+                Result.failure(Exception(response.message ?: "Kode OTP salah. Coba lagi."))
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            Result.failure(e)
+        }
+    }
+
+    /** 2FA login resend: emails a fresh code for the same temp token. */
+    suspend fun resendTwoFactorLogin(tempToken: String): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val response = apiService.resendTwoFactorLogin(TwoFactorResendRequest(tempToken))
+            if (response.success) Result.success(Unit)
+            else Result.failure(Exception(response.message ?: "Gagal mengirim ulang kode"))
+        } catch (e: Exception) {
+            e.printStackTrace()
+            Result.failure(e)
+        }
+    }
+
+    suspend fun requestTwoFactorEnableOtp(password: String): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val response = apiService.requestTwoFactorEnableOtp(TwoFactorPasswordRequest(password))
+            if (response.success) Result.success(Unit)
+            else Result.failure(Exception(response.message ?: "Gagal mengirim kode OTP"))
+        } catch (e: Exception) {
+            e.printStackTrace()
+            Result.failure(e)
+        }
+    }
+
+    suspend fun confirmTwoFactorEnable(code: String): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val response = apiService.confirmTwoFactorEnable(TwoFactorEnableRequest(code))
+            if (response.success) Result.success(Unit)
+            else Result.failure(Exception(response.message ?: "Gagal mengaktifkan autentikasi dua faktor"))
+        } catch (e: Exception) {
+            e.printStackTrace()
+            Result.failure(e)
+        }
+    }
+
+    suspend fun requestTwoFactorDisableOtp(password: String): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val response = apiService.requestTwoFactorDisableOtp(TwoFactorPasswordRequest(password))
+            if (response.success) Result.success(Unit)
+            else Result.failure(Exception(response.message ?: "Gagal mengirim kode OTP"))
+        } catch (e: Exception) {
+            e.printStackTrace()
+            Result.failure(e)
+        }
+    }
+
+    suspend fun confirmTwoFactorDisable(password: String, code: String): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val response = apiService.confirmTwoFactorDisable(TwoFactorDisableRequest(password, code))
+            if (response.success) Result.success(Unit)
+            else Result.failure(Exception(response.message ?: "Gagal menonaktifkan autentikasi dua faktor"))
         } catch (e: Exception) {
             e.printStackTrace()
             Result.failure(e)
@@ -226,14 +341,16 @@ class AuthRepository {
             val request = GoogleLoginRequest(email, displayName, googleId)
             val response = apiService.googleLogin(request)
             
-            if (response.success && response.data != null) {
+            val user = response.data?.user
+            val token = response.data?.token
+            if (response.success && user != null && token != null) {
                 val loginData = LoginData(
-                    userId = response.data.user.id,
-                    username = response.data.user.username,
-                    email = response.data.user.email,
-                    role = response.data.user.role,
-                    token = response.data.token,
-                    joinedAt = response.data.user.joined_at
+                    userId = user.id,
+                    username = user.username,
+                    email = user.email,
+                    role = user.role,
+                    token = token,
+                    joinedAt = user.joined_at
                 )
                 Result.success(loginData)
             } else {
@@ -244,6 +361,11 @@ class AuthRepository {
             Result.failure(e)
         }
     }
+}
+
+sealed class LoginOutcome {
+    data class Session(val data: LoginData) : LoginOutcome()
+    data class TwoFactorRequired(val email: String, val tempToken: String) : LoginOutcome()
 }
 
 data class LoginData(

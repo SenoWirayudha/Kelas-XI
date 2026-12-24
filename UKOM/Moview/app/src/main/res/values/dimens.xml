@@ -54,6 +54,9 @@
          (26% of the screen; 24% on short screens ~640dp) — not a fixed
          dimen. Comfortable forms: 50dp fields/buttons, 15sp text, 70dp CAPTCHA. -->
     <dimen name="auth_hero_fade_height">64dp</dimen>
+    <!-- Fixed hero height shared by every auth screen so the backdrop crop
+         never changes with form content or keyboard visibility. -->
+    <dimen name="auth_hero_height">240dp</dimen>
     <dimen name="auth_logo_size">60dp</dimen>
     <dimen name="auth_logo_margin_top">8dp</dimen>
     <dimen name="auth_caption_margin_bottom">10dp</dimen>
