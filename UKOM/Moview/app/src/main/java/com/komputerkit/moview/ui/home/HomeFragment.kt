@@ -869,7 +869,7 @@ class HomeFragment : Fragment(), SwipeRefreshLayout.OnRefreshListener {
     private fun openMovieSchedule(movie: com.komputerkit.moview.data.model.TheatricalMovie) {
         val intent = Intent(requireContext(), MovieScheduleActivity::class.java).apply {
             putExtra(MovieScheduleActivity.EXTRA_MOVIE_ID, movie.id)
-            putExtra(MovieScheduleActivity.EXTRA_MOVIE_TITLE, movie.title)
+            putExtra(MovieScheduleActivity.EXTRA_MOVIE_TITLE, com.komputerkit.moview.util.CinemaTitle.format(movie.title, movie.programName))
             putExtra(MovieScheduleActivity.EXTRA_POSTER_URL, movie.posterUrl ?: "")
             putExtra(MovieScheduleActivity.EXTRA_BACKDROP_URL, "")
             putExtra(MovieScheduleActivity.EXTRA_RATING, 0.0)

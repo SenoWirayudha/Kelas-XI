@@ -2133,6 +2133,7 @@ class MovieRepository {
                     TheatricalMovie(
                         id = dto.id,
                         title = dto.title,
+                        programName = dto.program_name,
                         posterUrl = dto.poster,
                         releaseDate = dto.release_date,
                         isPreorder = dto.is_preorder,
@@ -2160,6 +2161,7 @@ class MovieRepository {
                     TheatricalMovie(
                         id = dto.id,
                         title = dto.title,
+                        programName = dto.program_name,
                         posterUrl = dto.poster,
                         releaseDate = dto.release_date,
                         isPreorder = dto.is_preorder,
@@ -2187,6 +2189,7 @@ class MovieRepository {
                     TheatricalMovie(
                         id = dto.id,
                         title = dto.title,
+                        programName = dto.program_name,
                         posterUrl = dto.poster,
                         releaseDate = dto.release_date,
                         isPreorder = dto.is_preorder,
@@ -2214,6 +2217,7 @@ class MovieRepository {
                     TheatricalMovie(
                         id = dto.id,
                         title = dto.title,
+                        programName = dto.program_name,
                         posterUrl = dto.poster,
                         releaseDate = dto.release_date,
                         isPreorder = dto.is_preorder,
@@ -2846,6 +2850,7 @@ class MovieRepository {
         TheatricalMovie(
             id = id,
             title = title,
+            programName = program_name,
             posterUrl = poster,
             releaseDate = release_date,
             isPreorder = is_preorder,

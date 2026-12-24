@@ -154,7 +154,7 @@
             android:textSize="12sp"
             android:textStyle="bold"
             android:textColor="@color/text_primary"
-            android:maxLines="1"
+            android:maxLines="2"
             android:ellipsize="end" />
 
         <!-- Genre / Year info -->

@@ -11,6 +11,7 @@ import com.komputerkit.moview.data.model.Movie
 import com.komputerkit.moview.data.model.TheatricalMovie
 import com.komputerkit.moview.databinding.ItemTheatricalMovieBinding
 import com.komputerkit.moview.util.AgeRating
+import com.komputerkit.moview.util.CinemaTitle
 import com.komputerkit.moview.util.MovieActionsHelper
 import com.komputerkit.moview.util.loadThumbnail
 import java.text.SimpleDateFormat
@@ -57,7 +58,7 @@ class TheatricalMovieAdapter(
             binding.ivPoster.loadThumbnail(movie.posterUrl, movie.title)
 
             // Title
-            binding.tvTitle.text = movie.title
+            binding.tvTitle.text = CinemaTitle.format(movie.title, movie.programName)
 
             // Genre • Year info row
             val parts = listOfNotNull(

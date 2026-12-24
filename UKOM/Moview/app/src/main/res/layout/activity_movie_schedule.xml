@@ -98,6 +98,8 @@
                             android:id="@+id/tv_movie_title"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:maxLines="2"
+                            android:ellipsize="end"
                             android:text="HOPPERS"
                             android:textColor="@color/text_primary"
                             android:textSize="18sp"

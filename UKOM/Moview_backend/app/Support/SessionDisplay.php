@@ -35,8 +35,7 @@ final class SessionDisplay
 
         $title = $schedule->session_title
             ?: ($isSurprise ? 'Film Kejutan' : null)
-            ?: $firstFilm?->title
-            ?: $schedule->movie?->title;
+            ?: self::withProgram($firstFilm?->title ?: $schedule->movie?->title, $firstFilm?->program_name);
 
         return [
             'display_title' => $title,
@@ -50,6 +49,18 @@ final class SessionDisplay
                 ? $films->map(fn ($film) => ['id' => $film->id, 'title' => $film->title])->values()->all()
                 : [],
         ];
+    }
+
+    /** "Program: Judul" — the cinema title format used by the app and tickets. */
+    public static function withProgram(?string $title, ?string $programName): ?string
+    {
+        if (!$title) {
+            return $title;
+        }
+
+        $programName = $programName !== null ? trim($programName) : '';
+
+        return $programName === '' ? $title : $programName . ': ' . $title;
     }
 
     /** "Film A | Film B" (empty for single-film sessions). */

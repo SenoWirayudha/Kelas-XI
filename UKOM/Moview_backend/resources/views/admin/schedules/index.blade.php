@@ -32,6 +32,31 @@
         </div>
     @endif
 
+    {{-- Existing schedules whose film program belongs to another network: reported, not deleted. --}}
+    @if(!empty($networkViolations) && $networkViolations->isNotEmpty())
+        <div class="mb-6 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+            <p class="mb-2 font-semibold">
+                <i class="fas fa-triangle-exclamation mr-2"></i>
+                {{ $networkViolations->count() }} jadwal lama memakai film dari program jaringan lain
+            </p>
+            <p class="mb-3 text-amber-800">
+                Jadwal ini tidak dihapus otomatis. Silakan tinjau dan hapus manual bila perlu.
+            </p>
+            <ul class="max-h-56 space-y-1 overflow-y-auto">
+                @foreach($networkViolations as $violation)
+                    <li class="flex flex-wrap items-center gap-x-2">
+                        <span class="font-medium">{{ $violation->movie?->title ?? 'Film tidak ditemukan' }}</span>
+                        <span class="text-amber-700">
+                            ({{ $violation->studio?->cinema?->cinema_name ?? 'Bioskop' }} ·
+                            {{ $violation->studio?->studio_name ?? 'Studio' }} ·
+                            {{ \Illuminate\Support\Carbon::parse($violation->show_date)->format('d M Y') }} {{ \Illuminate\Support\Carbon::parse($violation->show_time)->format('H:i') }})
+                        </span>
+                    </li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
     {{-- Header action --}}
     <div class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p class="text-gray-500 text-sm">

@@ -34,7 +34,10 @@ class ScheduleController extends Controller
             ->paginate(20)
             ->withQueryString();
 
-        return view('admin.schedules.index', compact('schedules', 'tab', 'regulerCount', 'festivalCount'));
+        // Existing schedules that break the network rule are reported, never deleted.
+        $networkViolations = $this->networkViolations();
+
+        return view('admin.schedules.index', compact('schedules', 'tab', 'regulerCount', 'festivalCount', 'networkViolations'));
     }
 
     public function create()
@@ -79,6 +82,7 @@ class ScheduleController extends Controller
         ]);
 
         $this->authorizeStudio($validated['studio_id']);
+        $this->assertMovieAllowedForNetwork((int) $validated['movie_id']);
         $this->assertNoOverlap(
             (int) $validated['studio_id'],
             $validated['show_date'],
@@ -159,6 +163,7 @@ class ScheduleController extends Controller
         ]);
 
         $this->authorizeStudio($validated['studio_id']);
+        $this->assertMovieAllowedForNetwork((int) $validated['movie_id']);
         $this->assertNoOverlap(
             (int) $validated['studio_id'],
             $validated['show_date'],
@@ -339,7 +344,7 @@ class ScheduleController extends Controller
 
     private function theatricalMovies()
     {
-        return Movie::select(
+        $query = Movie::select(
                 'movies.id',
                 'movies.title',
                 DB::raw('MIN(movie_services.release_date) as release_date')
@@ -349,7 +354,85 @@ class ScheduleController extends Controller
             ->where('services.type', 'theatrical')
             ->where('movie_services.is_coming_soon', 0)
             ->groupBy('movies.id', 'movies.title')
-            ->orderBy('movies.title')
-            ->get();
+            ->orderBy('movies.title');
+
+        // A film whose program is bound to another network never shows up for this manager.
+        $network = $this->scopedNetwork();
+
+        if ($network !== null) {
+            $query->whereDoesntHave('programs', fn ($q) => $this->onlyForeignNetwork($q, $network));
+        }
+
+        return $query->get();
+    }
+
+    /** Cinema network of the manager's cinema (admins are not limited). */
+    private function scopedNetwork(): ?string
+    {
+        if (!$this->isManager()) {
+            return null;
+        }
+
+        $network = Cinema::whereKey($this->scopedCinemaId())->value('network');
+
+        return $network !== null && trim($network) !== '' ? $network : null;
+    }
+
+    /** Programs tied to a network other than the given one ("Semua jaringan" stays open). */
+    private function onlyForeignNetwork($query, string $network)
+    {
+        return $query->whereNotNull('cinema_network')
+            ->where('cinema_network', '!=', '')
+            ->where('cinema_network', '!=', $network);
+    }
+
+    /** Backend guard for the network rule, with a message that names the program. */
+    private function assertMovieAllowedForNetwork(int $movieId): void
+    {
+        $network = $this->scopedNetwork();
+
+        if ($network === null) {
+            return;
+        }
+
+        $program = Movie::whereKey($movieId)
+            ->first()
+            ?->programs()
+            ->where(fn ($q) => $this->onlyForeignNetwork($q, $network))
+            ->value('name');
+
+        if ($program === null) {
+            return;
+        }
+
+        $programNetwork = Movie::whereKey($movieId)->first()?->programs()
+            ->where(fn ($q) => $this->onlyForeignNetwork($q, $network))
+            ->value('cinema_network');
+
+        throw ValidationException::withMessages([
+            'movie_id' => 'Film ini masuk program "' . $program . '" yang hanya berlaku untuk jaringan '
+                . ($programNetwork ?: 'lain') . '. Bioskop Anda berada di jaringan ' . $network . '.',
+        ]);
+    }
+
+    /** Schedules already saved for a network they are not allowed to run (reported only). */
+    private function networkViolations()
+    {
+        $network = $this->scopedNetwork();
+
+        if ($network === null) {
+            return collect();
+        }
+
+        $query = Schedule::query()
+            ->with(['movie', 'studio.cinema'])
+            ->whereNull('event_id')
+            ->whereHas('movie.programs', fn ($q) => $this->onlyForeignNetwork($q, $network));
+
+        if ($this->isManager()) {
+            $query->whereHas('studio', fn ($q) => $q->where('cinema_id', $this->scopedCinemaId()));
+        }
+
+        return $query->orderBy('show_date')->orderBy('show_time')->get();
     }
 }

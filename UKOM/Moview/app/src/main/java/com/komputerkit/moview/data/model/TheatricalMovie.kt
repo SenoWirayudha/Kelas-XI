@@ -3,6 +3,8 @@ package com.komputerkit.moview.data.model
 data class TheatricalMovie(
     val id: Int,
     val title: String,
+    /** Cinema program name; titles in cinema screens read "Program: Judul". */
+    val programName: String? = null,
     val posterUrl: String?,
     val releaseDate: String?,   // e.g. "2025-07-18", null if unknown
     val isPreorder: Boolean,

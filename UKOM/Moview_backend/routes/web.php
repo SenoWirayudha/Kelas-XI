@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Admin\FilmController;
+use App\Http\Controllers\Admin\CinemaFilmController;
 use App\Http\Controllers\Admin\MediaController;
 use App\Http\Controllers\Admin\CastCrewController;
 use App\Http\Controllers\Admin\CastCrewManagementController;
@@ -171,6 +172,15 @@ Route::prefix('admin')->name('admin.')->middleware(['admin.auth', 'role:admin', 
     // Analytics
     Route::get('/analytics', [AnalyticsController::class, 'index'])->name('analytics.index');
     Route::get('/analytics/export', [AnalyticsController::class, 'export'])->name('analytics.export');
+
+    // Film Bioskop (theatrical status, LSF, program) — admin only
+    Route::get('/cinema-films', [CinemaFilmController::class, 'index'])->name('cinema-films.index');
+    Route::put('/cinema-films/{movie}/row', [CinemaFilmController::class, 'updateRow'])->name('cinema-films.update-row');
+    Route::post('/cinema-films/bulk', [CinemaFilmController::class, 'bulk'])->name('cinema-films.bulk');
+    Route::post('/cinema-films/add', [CinemaFilmController::class, 'addFilms'])->name('cinema-films.add');
+    Route::post('/cinema-films/programs', [CinemaFilmController::class, 'storeProgram'])->name('cinema-films.programs.store');
+    Route::put('/cinema-films/programs/{program}', [CinemaFilmController::class, 'updateProgram'])->name('cinema-films.programs.update');
+    Route::delete('/cinema-films/programs/{program}', [CinemaFilmController::class, 'destroyProgram'])->name('cinema-films.programs.destroy');
 
     // Schedule Management
     Route::get('/schedules',                  [ScheduleController::class, 'index'])->name('schedules.index');

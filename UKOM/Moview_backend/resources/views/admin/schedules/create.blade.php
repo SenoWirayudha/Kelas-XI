@@ -104,10 +104,13 @@
             {{-- Harga dasar (Reguler). Tipe kursi lain menambah nominal di bawah. --}}
             <div class="mb-6">
                 <label class="block text-sm font-medium text-gray-700 mb-1">Harga Dasar (Reguler) (Rp) <span class="text-red-500">*</span></label>
-                <input type="number" name="ticket_price" required min="1" max="500000" step="500"
-                       x-model.number="basePrice"
-                       value="{{ old('ticket_price', 50000) }}"
-                       class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                <input type="text" inputmode="numeric" autocomplete="off" required
+                       :value="basePrice ? formatRupiah(basePrice) : ''"
+                       @input="basePrice = parseRupiah($event.target.value)"
+                       class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                       placeholder="Contoh: 34.000">
+                <input type="hidden" name="ticket_price" :value="basePrice">
+                <p class="mt-1 text-xs text-gray-400">Tulis dengan atau tanpa titik, contoh: 34.000</p>
                 <div class="mt-3 rounded-lg border border-gray-200 bg-gray-50 p-3">
                     <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500">Pratinjau harga kursi</p>
                     <template x-if="selectedStudio && priceRange()">
@@ -153,6 +156,10 @@ function scheduleForm() {
         },
         formatRupiah(value) {
             return new Intl.NumberFormat('id-ID').format(Number(value) || 0);
+        },
+        // "34.000" -> 34000, so the typed separators never reach the server.
+        parseRupiah(raw) {
+            return Number(String(raw || '').replace(/\D/g, '')) || 0;
         },
         // Price of each seat type in use = base price + that type's surcharge.
         priceRows() {

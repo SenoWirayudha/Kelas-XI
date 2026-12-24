@@ -174,6 +174,25 @@ class Movie extends Model
         return $this->hasMany(MovieService::class, 'movie_id');
     }
 
+    public function programs()
+    {
+        return $this->belongsToMany(FilmProgram::class, 'film_program_movie', 'movie_id', 'film_program_id');
+    }
+
+    /**
+     * Name of the cinema program the film belongs to (null when it has none).
+     * Exposed through the API so the app can prefix cinema titles without the
+     * stored movie title ever changing.
+     */
+    public function getProgramNameAttribute(): ?string
+    {
+        $program = $this->relationLoaded('programs')
+            ? $this->programs->first()
+            : $this->programs()->first();
+
+        return $program?->name;
+    }
+
     /**
      * Country availability for streaming services
      * (1 film -> 1 service -> many countries). Empty = no restriction.

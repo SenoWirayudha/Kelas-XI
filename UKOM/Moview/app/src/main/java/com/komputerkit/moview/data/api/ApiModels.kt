@@ -958,6 +958,7 @@ data class UnreadCountData(
 data class TheatricalMovieDto(
     val id: Int,
     val title: String,
+    val program_name: String? = null,
     val poster: String?,
     val year: Int,
     val age_rating: String?,

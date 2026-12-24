@@ -271,7 +271,7 @@
                 </button>
             </div>
             
-            <nav class="sidebar-scroll flex-1 overflow-y-auto mt-2"
+            <nav class="sidebar-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4 mt-2"
                  @click="if ($event.target.closest('a')) { sidebarOpen = false; window.moviewHistoryUI?.closeDrawer(); }">
                 @if(session('admin_role') === 'manager')
                 <a href="{{ route('manager.dashboard') }}" class="flex items-center px-6 py-3 {{ request()->routeIs('manager.dashboard') ? 'bg-blue-600' : 'hover:bg-gray-800' }}">
@@ -377,6 +377,10 @@
                 <div class="px-6 pt-4 pb-1">
                     <p class="text-xs font-semibold uppercase tracking-widest text-gray-500">Bioskop</p>
                 </div>
+                <a href="{{ route('admin.cinema-films.index') }}" class="flex items-center px-6 py-3 {{ request()->routeIs('admin.cinema-films.*') ? 'bg-blue-600' : 'hover:bg-gray-800' }}">
+                    <i class="fas fa-clapperboard mr-3"></i>
+                    <span>Film Bioskop</span>
+                </a>
                 <a href="{{ route('admin.cinemas.index') }}" class="flex items-center px-6 py-3 {{ request()->routeIs('admin.cinemas.*') ? 'bg-blue-600' : 'hover:bg-gray-800' }}">
                     <i class="fas fa-building mr-3"></i>
                     <span>Bioskop</span>
