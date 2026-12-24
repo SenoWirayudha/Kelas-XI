@@ -1582,6 +1582,7 @@ class EditProfileFragment : Fragment() {
         com.komputerkit.moview.ui.auth.OtpStateStore.clear(requireContext())
         ChangePasswordOtpStore.clear(requireContext())
         TwoFactorFlowStore.clear()
+        com.komputerkit.moview.util.AppCache.clear()
         
         // Navigate to login and clear the ENTIRE back stack so the hardware
         // back button exits the app instead of returning to the logged-out session.

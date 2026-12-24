@@ -954,6 +954,7 @@ class VerifyOtpFragment : Fragment() {
 
     private fun saveLoginState(email: String, username: String, token: String, userId: Int) {
         val sharedPrefs = requireContext().getSharedPreferences("MoviewPrefs", Context.MODE_PRIVATE)
+        com.komputerkit.moview.util.AppCache.clear()
         // Keep the in-memory bearer token in sync for authenticated API calls.
         AuthSession.set(token)
         sharedPrefs.edit().apply {

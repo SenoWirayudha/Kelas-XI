@@ -19,6 +19,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavController
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavOptions
 import androidx.navigation.fragment.NavHostFragment
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -520,9 +521,16 @@ class MainActivity : AppCompatActivity() {
         val index = tabOrder.indexOf(itemId)
         if (index >= 0) lastTabIndex = index
 
+        // Multiple back stacks: each main tab keeps its own fragment + ViewModel
+        // (scroll position, active sub-tab, cached data) while switching tabs.
         val builder = NavOptions.Builder()
             .setLaunchSingleTop(true)
-            .setPopUpTo(navController.graph.startDestinationId, false)
+            .setRestoreState(true)
+            .setPopUpTo(
+                navController.graph.findStartDestination().id,
+                inclusive = false,
+                saveState = true
+            )
 
         if (navController.currentDestination?.id != itemId) {
             if (forward) {
@@ -672,7 +680,12 @@ class MainActivity : AppCompatActivity() {
 
         val noAnim = NavOptions.Builder()
             .setLaunchSingleTop(true)
-            .setPopUpTo(navController.graph.startDestinationId, false)
+            .setRestoreState(true)
+            .setPopUpTo(
+                navController.graph.findStartDestination().id,
+                inclusive = false,
+                saveState = true
+            )
             .build()
         try {
             navController.navigate(targetId, null, noAnim)

@@ -326,6 +326,7 @@ class LoginFragment : Fragment() {
         provider: String = "email"
     ) {
         val sharedPrefs = requireContext().getSharedPreferences("MoviewPrefs", Context.MODE_PRIVATE)
+        com.komputerkit.moview.util.AppCache.clear()
         // Keep the in-memory token in sync so the API client can attach it.
         AuthSession.set(token)
         sharedPrefs.edit().apply {

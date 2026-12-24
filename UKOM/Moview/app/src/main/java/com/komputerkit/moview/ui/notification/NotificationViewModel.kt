@@ -85,8 +85,9 @@ class NotificationViewModel(application: Application) : AndroidViewModel(applica
                     val customPoster = entry.poster?.takeIf { !it.is_default }?.path?.let { resolveMediaUrl(it) }
                     if (customPoster != null) notif.copy(moviePoster = customPoster) else notif
                 } else notifications
-                _notifications.postValue(resolved)
-                _unreadCount.postValue(resolved.count { !it.isRead })
+                if (_notifications.value != resolved) _notifications.postValue(resolved)
+                val unread = resolved.count { !it.isRead }
+                if (_unreadCount.value != unread) _unreadCount.postValue(unread)
                 loadedKey = key
                 lastLoadedAt = System.currentTimeMillis()
             } catch (e: kotlinx.coroutines.CancellationException) {

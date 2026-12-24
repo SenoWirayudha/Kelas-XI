@@ -18,6 +18,7 @@ import com.komputerkit.moview.data.api.TwoFactorPasswordRequest
 import com.komputerkit.moview.data.api.TwoFactorResendRequest
 import com.komputerkit.moview.data.api.TwoFactorVerifyRequest
 import com.komputerkit.moview.data.api.VerifyOtpRequest
+import com.komputerkit.moview.util.AppCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -222,9 +223,11 @@ class AuthRepository {
     suspend fun logout(): Boolean = withContext(Dispatchers.IO) {
         try {
             val response = apiService.logout()
+            AppCache.clear()
             response.success
         } catch (e: Exception) {
             e.printStackTrace()
+            AppCache.clear()
             false
         }
     }

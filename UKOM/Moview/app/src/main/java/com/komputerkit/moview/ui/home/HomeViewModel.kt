@@ -13,6 +13,7 @@ import com.komputerkit.moview.data.model.Review
 import com.komputerkit.moview.data.model.TheatricalMovie
 import com.komputerkit.moview.data.model.toModel
 import com.komputerkit.moview.data.repository.MovieRepository
+import com.komputerkit.moview.util.AppCache
 import com.komputerkit.moview.util.ServerConfig
 import com.komputerkit.moview.util.applyCustomMedia
 import com.komputerkit.moview.util.resolveMediaUrl
@@ -27,6 +28,8 @@ class HomeViewModel(
     
     private val repository = MovieRepository()
     private var userId: Int = 0
+    private var lastLoadedAt: Long = 0L
+    private var lastLoadedVersion: Long = -1L
     private var retryCount = 0
     private val maxRetries = 2
 
@@ -73,6 +76,7 @@ class HomeViewModel(
         const val KEY_REVIEW_OFFSET = "home_review_scroll_offset"
         const val KEY_LIST_POS = "home_list_scroll_position"
         const val KEY_LIST_OFFSET = "home_list_scroll_offset"
+        const val CACHE_TTL_MS = 120_000L
     }
     
     init {
@@ -152,13 +156,28 @@ class HomeViewModel(
             loadSocialSections()
         }
     }
+
+    /**
+     * Called on tab resume. Keeps cached data on screen and only refreshes in
+     * the background when older than 2 minutes or after a data-changing action.
+     */
+    fun onTabResumed() {
+        if (userId == 0) return
+        if (_popularMovies.value.isNullOrEmpty()) {
+            setUserId(userId)
+            return
+        }
+        val stale = System.currentTimeMillis() - lastLoadedAt > CACHE_TTL_MS ||
+            AppCache.version != lastLoadedVersion
+        if (stale) refreshData(silent = true)
+    }
     
-    private fun loadData() {
+    private fun loadData(silent: Boolean = false) {
         viewModelScope.launch {
             try {
                 android.util.Log.d("HomeViewModel", "Loading data for userId: $userId (attempt ${retryCount + 1})")
-                _isLoading.value = true
-                _error.value = null
+                if (!silent) _isLoading.value = true
+                if (!silent) _error.value = null
                 
                 // Load data dari API
                 val movies = repository.getPopularMoviesThisWeek()
@@ -186,35 +205,44 @@ class HomeViewModel(
                     repository.batchCustomMedia(userId, allFilmIds, "films")
                 } else emptyMap()
 
-                _popularMovies.value = movies.applyCustomMedia(customMedia)
+                val nextPopular = movies.applyCustomMedia(customMedia)
+                if (_popularMovies.value != nextPopular) _popularMovies.value = nextPopular
                 // Friend activity cards show the film poster too, so they use the
                 // same custom-poster resolver as every other poster row.
                 val activityMovies = activities.map { it.movie }
                     .applyCustomMedia(customMedia)
                     .associateBy { it.id }
-                _friendActivities.value = activities.map { activity ->
+                val nextActivities = activities.map { activity ->
                     activityMovies[activity.movie.id]?.let { activity.copy(movie = it) } ?: activity
                 }
-                _nowShowingMovies.value = nowShowing.map { movie ->
+                if (_friendActivities.value != nextActivities) _friendActivities.value = nextActivities
+                val nextNowShowing = nowShowing.map { movie ->
                     val entry = customMedia[movie.id] ?: return@map movie
                     val customPoster = entry.poster?.takeIf { !it.is_default }?.path?.let { resolveMediaUrl(it) }
                     if (customPoster != null) movie.copy(posterUrl = customPoster) else movie
                 }
-                _upcomingMovies.value = upcoming.map { movie ->
+                if (_nowShowingMovies.value != nextNowShowing) _nowShowingMovies.value = nextNowShowing
+                val nextUpcoming = upcoming.map { movie ->
                     val entry = customMedia[movie.id] ?: return@map movie
                     val customPoster = entry.poster?.takeIf { !it.is_default }?.path?.let { resolveMediaUrl(it) }
                     if (customPoster != null) movie.copy(posterUrl = customPoster) else movie
                 }
-                _comingSoonMovies.value = comingSoon.map { movie ->
+                if (_upcomingMovies.value != nextUpcoming) _upcomingMovies.value = nextUpcoming
+                val nextComingSoon = comingSoon.map { movie ->
                     val entry = customMedia[movie.id] ?: return@map movie
                     val customPoster = entry.poster?.takeIf { !it.is_default }?.path?.let { resolveMediaUrl(it) }
                     if (customPoster != null) movie.copy(posterUrl = customPoster) else movie
                 }
+                if (_comingSoonMovies.value != nextComingSoon) _comingSoonMovies.value = nextComingSoon
+                lastLoadedAt = System.currentTimeMillis()
+                lastLoadedVersion = AppCache.version
                 retryCount = 0
                 android.util.Log.d("HomeViewModel", "Data loaded successfully")
                 
             } catch (e: Exception) {
                 android.util.Log.e("HomeViewModel", "Error loading data (attempt ${retryCount + 1})", e)
+                // A silent background refresh must never wipe what is already on screen.
+                if (silent) return@launch
                 
                 if (retryCount < maxRetries) {
                     retryCount++
@@ -228,21 +256,21 @@ class HomeViewModel(
                 retryCount = 0
                 e.printStackTrace()
             } finally {
-                _isLoading.value = false
+                if (!silent) _isLoading.value = false
             }
         }
     }
     
-    fun refreshData() {
-        loadData()
-        loadEvents()
-        loadSocialSections()
-        if (_reviewsLoaded.value == true) loadReviews()
-        if (_listsLoaded.value == true) loadLists()
+    fun refreshData(silent: Boolean = false) {
+        loadData(silent)
+        loadEvents(silent)
+        loadSocialSections(silent)
+        if (_reviewsLoaded.value == true) loadReviews(silent)
+        if (_listsLoaded.value == true) loadLists(silent)
     }
 
     /** "Popular with Friends" + "Film Interest" (computed server-side). */
-    fun loadSocialSections() {
+    fun loadSocialSections(silent: Boolean = false) {
         viewModelScope.launch {
             val friends = repository.getPopularWithFriends(userId)
             val interest = repository.getFilmInterest(userId)
@@ -255,15 +283,22 @@ class HomeViewModel(
                 repository.batchCustomMedia(userId, filmIds, "films")
             } else emptyMap()
 
-            _popularWithFriends.postValue(friends.applyCustomMedia(customMedia))
-            _filmInterest.postValue(interest.applyCustomMedia(customMedia))
+            val nextFriends = friends.applyCustomMedia(customMedia)
+            val nextInterest = interest.applyCustomMedia(customMedia)
+            if (_popularWithFriends.value != nextFriends) _popularWithFriends.postValue(nextFriends)
+            if (_filmInterest.value != nextInterest) _filmInterest.postValue(nextInterest)
+            lastLoadedAt = System.currentTimeMillis()
+            lastLoadedVersion = AppCache.version
         }
     }
 
     /** Festivals shown at the top of the Bioskop tab. */
-    fun loadEvents() {
+    fun loadEvents(silent: Boolean = false) {
         viewModelScope.launch {
-            _events.postValue(repository.getEvents())
+            val nextEvents = repository.getEvents()
+            if (_events.value != nextEvents) _events.postValue(nextEvents)
+            lastLoadedAt = System.currentTimeMillis()
+            lastLoadedVersion = AppCache.version
         }
     }
 
@@ -277,26 +312,31 @@ class HomeViewModel(
      * "Popular this week" = published reviews ranked by the likes they received
      * in the last 7 days. "New from friends" = newest reviews from followed users.
      */
-    fun loadReviews() {
+    fun loadReviews(silent: Boolean = false) {
         if (reviewsLoading) return
         reviewsLoading = true
 
         viewModelScope.launch {
-            val popularResponse = repository.getPopularReviews()
-            val friendsResponse = if (userId > 0) {
-                repository.getReviewsFromFriends(userId)
-            } else null
+            try {
+                val popularResponse = repository.getPopularReviews()
+                val friendsResponse = if (userId > 0) {
+                    repository.getReviewsFromFriends(userId)
+                } else null
 
-            _popularReviews.value = if (popularResponse?.success == true) {
-                popularResponse.data.orEmpty().map { it.toReview() }
-            } else emptyList()
-
-            _friendsReviews.value = if (friendsResponse?.success == true) {
-                friendsResponse.data.orEmpty().map { it.toReview() }
-            } else emptyList()
-
-            _reviewsLoaded.value = true
-            reviewsLoading = false
+                if (popularResponse?.success == true) {
+                    val nextPopular = popularResponse.data.orEmpty().map { it.toReview() }
+                    if (_popularReviews.value != nextPopular) _popularReviews.postValue(nextPopular)
+                }
+                if (friendsResponse?.success == true) {
+                    val nextFriends = friendsResponse.data.orEmpty().map { it.toReview() }
+                    if (_friendsReviews.value != nextFriends) _friendsReviews.postValue(nextFriends)
+                }
+                if (_reviewsLoaded.value != true) _reviewsLoaded.value = true
+                lastLoadedAt = System.currentTimeMillis()
+                lastLoadedVersion = AppCache.version
+            } finally {
+                reviewsLoading = false
+            }
         }
     }
 
@@ -309,19 +349,29 @@ class HomeViewModel(
      * Loads the three Home > List sections in one request (10 rows each).
      * Sections without rows stay empty and the fragment hides them entirely.
      */
-    fun loadLists() {
+    fun loadLists(silent: Boolean = false) {
         if (listsLoading) return
         listsLoading = true
 
         viewModelScope.launch {
-            val sections = if (userId > 0) repository.getHomeListSections(userId) else null
-
-            _popularLists.value = sections?.popular_this_week.orEmpty().map { it.toModel() }
-            _listsFromFriends.value = sections?.new_from_friends.orEmpty().map { it.toModel() }
-            _listsPopularWithFriends.value = sections?.popular_with_friends.orEmpty().map { it.toModel() }
-
-            _listsLoaded.value = true
-            listsLoading = false
+            try {
+                val sections = if (userId > 0) repository.getHomeListSections(userId) else null
+                if (sections != null) {
+                    val nextPopular = sections.popular_this_week.orEmpty().map { it.toModel() }
+                    val nextFriends = sections.new_from_friends.orEmpty().map { it.toModel() }
+                    val nextFriendsPopular = sections.popular_with_friends.orEmpty().map { it.toModel() }
+                    if (_popularLists.value != nextPopular) _popularLists.postValue(nextPopular)
+                    if (_listsFromFriends.value != nextFriends) _listsFromFriends.postValue(nextFriends)
+                    if (_listsPopularWithFriends.value != nextFriendsPopular) {
+                        _listsPopularWithFriends.postValue(nextFriendsPopular)
+                    }
+                    lastLoadedAt = System.currentTimeMillis()
+                    lastLoadedVersion = AppCache.version
+                }
+                if (_listsLoaded.value != true) _listsLoaded.value = true
+            } finally {
+                listsLoading = false
+            }
         }
     }
 

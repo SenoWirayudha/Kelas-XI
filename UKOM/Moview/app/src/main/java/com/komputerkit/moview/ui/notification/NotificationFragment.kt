@@ -49,9 +49,9 @@ class NotificationFragment : Fragment() {
     
     override fun onResume() {
         super.onResume()
-        // Refresh notifications when fragment resumes (e.g., after switching accounts);
-        // guarded — tampil tanpa spinner bila data sudah pernah dimuat
-        viewModel.refreshIfStale()
+        // Notifications must always reflect the latest server data; cached rows
+        // stay visible while the silent background refresh runs.
+        viewModel.refreshIfStale(maxAgeMs = 0L)
     }
     
     private fun setupRecyclerView() {

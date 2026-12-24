@@ -11,6 +11,7 @@ import com.komputerkit.moview.data.api.FilmListDto
 import com.komputerkit.moview.data.model.FilmList
 import com.komputerkit.moview.data.model.Movie
 import com.komputerkit.moview.data.repository.MovieRepository
+import com.komputerkit.moview.util.AppCache
 import com.komputerkit.moview.util.ServerConfig
 import com.komputerkit.moview.util.applyCustomMedia
 import kotlinx.coroutines.CancellationException
@@ -27,7 +28,17 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
     private val prefs = application.getSharedPreferences("MoviewPrefs", Context.MODE_PRIVATE)
 
     private var loadedKey: String? = null
+    private var lastLoadedAt: Long = 0L
+    private var lastLoadedVersion: Long = -1L
     private var loadJob: Job? = null
+
+    private companion object {
+        const val CACHE_TTL_MS = 120_000L
+    }
+
+    private fun <T> MutableLiveData<T>.postIfChanged(value: T) {
+        if (this.value != value) postValue(value)
+    }
     
     var savedScrollY: Int = 0
     
@@ -85,7 +96,22 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
     private val _initialLoading = MutableLiveData(true)
     val initialLoading: LiveData<Boolean> = _initialLoading
     
-    fun loadProfileData(userId: Int, force: Boolean = false) {
+    /** Silent refresh used on tab resume: keeps cached data visible. */
+    fun refreshIfStale(userId: Int) {
+        val targetUserId = if (userId > 0) userId else prefs.getInt("userId", 0)
+        if (targetUserId == 0) return
+        val key = "profile|$targetUserId"
+        val hasData = key == loadedKey && _userName.value != null
+        if (!hasData) {
+            loadProfileData(targetUserId)
+            return
+        }
+        val stale = System.currentTimeMillis() - lastLoadedAt > CACHE_TTL_MS ||
+            AppCache.version != lastLoadedVersion
+        if (stale) loadProfileData(targetUserId, force = true, silent = true)
+    }
+
+    fun loadProfileData(userId: Int, force: Boolean = false, silent: Boolean = false) {
         val targetUserId = if (userId > 0) userId else prefs.getInt("userId", 0)
         
         Log.d("ProfileViewModel", "=== START Loading profile for userId: $targetUserId ===")
@@ -95,9 +121,9 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
             // No user logged in, show empty state or use from SharedPreferences
             Log.w("ProfileViewModel", "No userId found, trying fallback")
             val username = prefs.getString("username", "User") ?: "User"
-            _userName.postValue(username)
-            _isOfficial.postValue(false)
-            _pinnedLists.postValue(emptyList())
+            _userName.postIfChanged(username)
+            _isOfficial.postIfChanged(false)
+            _pinnedLists.postIfChanged(emptyList())
             _initialLoading.value = false
             return
         }
@@ -106,8 +132,9 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
         if (force) loadJob?.cancel()
         if (loadJob?.isActive == true) return
         if (!force && key == loadedKey && _favoriteMovies.value != null) return
-        _isLoading.value = true
-        _initialLoading.value = true
+        val hasExisting = key == loadedKey && _userName.value != null
+        if (!silent) _isLoading.value = true
+        if (!hasExisting) _initialLoading.value = true
         loadJob = viewModelScope.launch {
             try {
                 Log.d("ProfileViewModel", "Calling API getUserProfile...")
@@ -134,15 +161,15 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                     Log.d("ProfileViewModel", "Backdrop URL: ${profileData.profile.backdrop_url}")
                     Log.d("ProfileViewModel", "Favorites count: ${profileData.favorites.size}")
                     
-                    _userName.postValue(displayName)
-                    _isOfficial.postValue(profileData.user.is_official)
-                    _pinnedLists.postValue(profileData.pinned_lists.map { it.toPinnedList() })
-                    _bio.postValue(profileData.profile.bio ?: "")
-                    _location.postValue(profileData.profile.location ?: "")
-                    _socialLink.postValue(profileData.profile.social_link ?: "")
+                    _userName.postIfChanged(displayName)
+                    _isOfficial.postIfChanged(profileData.user.is_official)
+                    _pinnedLists.postIfChanged(profileData.pinned_lists.map { it.toPinnedList() })
+                    _bio.postIfChanged(profileData.profile.bio ?: "")
+                    _location.postIfChanged(profileData.profile.location ?: "")
+                    _socialLink.postIfChanged(profileData.profile.social_link ?: "")
                     
                     // Set profile photo URL, use default drawable if null
-                    _profilePhotoUrl.postValue(profileData.profile.profile_photo_url)
+                    _profilePhotoUrl.postIfChanged(profileData.profile.profile_photo_url)
 
                     // Same single rule as the Edit Profile header: a stored
                     // custom backdrop wins, otherwise favorite #1's default.
@@ -177,7 +204,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                     } else {
                         null
                     }
-                    _backdropUrl.postValue(effectiveBackdrop)
+                    _backdropUrl.postIfChanged(effectiveBackdrop)
                     
                     // Favorites need one "has review?" lookup per film. Run them
                     // in parallel with the diary request instead of one-after-another,
@@ -228,12 +255,12 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                     )
                     val favorites = rawFavorites.applyCustomMedia(favCustomMedia)
                     Log.d("ProfileViewModel", "Posting ${favorites.size} favorites")
-                    _favoriteMovies.postValue(favorites)
+                    _favoriteMovies.postIfChanged(favorites)
 
                     // Stats dari API (header, statistics and rating distribution
                     // all arrive in the same profile response).
                     Log.d("ProfileViewModel", "Stats - Films: ${profileData.statistics.films}, Diary: ${profileData.statistics.diary}")
-                    _stats.postValue(UserStats(
+                    _stats.postIfChanged(UserStats(
                         films = profileData.statistics.films,
                         diary = profileData.statistics.diary,
                         reviews = profileData.statistics.reviews,
@@ -248,19 +275,21 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
 
                     // Recent activity (parallel fetch started above).
                     val diaryEntries = diaryDeferred.await()
-                    _recentActivity.postValue(diaryEntries.take(4))
+                    _recentActivity.postIfChanged(diaryEntries.take(4))
                     Log.d("ProfileViewModel", "Loaded ${diaryEntries.take(4).size} recent diary entries")
 
                     Log.d("ProfileViewModel", "=== Profile data loaded successfully ===")
                 } else {
                     // API call failed, bisa tampilkan error atau fallback
                     Log.e("ProfileViewModel", "!!! Profile data is NULL from API !!!")
-                    val fallbackUsername = prefs.getString("username", "User") ?: "User"
-                    _userName.postValue(fallbackUsername)
-                    _isOfficial.postValue(false)
-                    _pinnedLists.postValue(emptyList())
-                    _favoriteMovies.postValue(emptyList())
-                    _recentActivity.postValue(emptyList())
+                    if (!silent && !hasExisting) {
+                        val fallbackUsername = prefs.getString("username", "User") ?: "User"
+                        _userName.postIfChanged(fallbackUsername)
+                        _isOfficial.postIfChanged(false)
+                        _pinnedLists.postIfChanged(emptyList())
+                        _favoriteMovies.postIfChanged(emptyList())
+                        _recentActivity.postIfChanged(emptyList())
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -269,21 +298,26 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                 Log.e("ProfileViewModel", "Error message: ${e.message}")
                 Log.e("ProfileViewModel", "Stack trace: ${e.stackTraceToString()}")
                 e.printStackTrace()
-                val fallbackUsername = prefs.getString("username", "User") ?: "User"
-                _userName.postValue(fallbackUsername)
-                _isOfficial.postValue(false)
-                _pinnedLists.postValue(emptyList())
-                _favoriteMovies.postValue(emptyList())
-                _recentActivity.postValue(emptyList())
+                // Failed silent refresh keeps the cached profile on screen.
+                if (!silent && !hasExisting) {
+                    val fallbackUsername = prefs.getString("username", "User") ?: "User"
+                    _userName.postIfChanged(fallbackUsername)
+                    _isOfficial.postIfChanged(false)
+                    _pinnedLists.postIfChanged(emptyList())
+                    _favoriteMovies.postIfChanged(emptyList())
+                    _recentActivity.postIfChanged(emptyList())
+                }
             } finally {
                 if (isActive) {
-                    _isLoading.postValue(false)
+                    _isLoading.postIfChanged(false)
                     // Only now is the first paint complete: the fragment dismisses
                     // the skeleton on this flag, never on the first section.
-                    _initialLoading.postValue(false)
+                    _initialLoading.postIfChanged(false)
                 }
             }
             loadedKey = key
+            lastLoadedAt = System.currentTimeMillis()
+            lastLoadedVersion = AppCache.version
         }
     }
     
@@ -294,12 +328,12 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
             try {
                 val following = repository.isFollowing(currentUserId, targetUserId)
                 Log.d("ProfileViewModel", "Follow status result: $following")
-                _isFollowing.postValue(following)
+                _isFollowing.postIfChanged(following)
                 Log.d("ProfileViewModel", "Posted follow status to LiveData: $following")
             } catch (e: Exception) {
                 Log.e("ProfileViewModel", "Error checking follow status", e)
                 Log.e("ProfileViewModel", "Error message: ${e.message}")
-                _isFollowing.postValue(false)
+                _isFollowing.postIfChanged(false)
             }
         }
     }
@@ -318,16 +352,16 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                 
                 if (success) {
                     val newStatus = !currentStatus
-                    _isFollowing.postValue(newStatus)
-                    _followActionResult.postValue(FollowActionResult.Success(newStatus))
+                    _isFollowing.postIfChanged(newStatus)
+                    _followActionResult.postIfChanged(FollowActionResult.Success(newStatus))
                     Log.d("ProfileViewModel", "Follow toggled successfully. New status: $newStatus")
                 } else {
-                    _followActionResult.postValue(FollowActionResult.Error("Failed to update follow status"))
+                    _followActionResult.postIfChanged(FollowActionResult.Error("Failed to update follow status"))
                     Log.e("ProfileViewModel", "Failed to toggle follow")
                 }
             } catch (e: Exception) {
                 Log.e("ProfileViewModel", "Error toggling follow", e)
-                _followActionResult.postValue(FollowActionResult.Error("Error: ${e.message}"))
+                _followActionResult.postIfChanged(FollowActionResult.Error("Error: ${e.message}"))
             }
         }
     }

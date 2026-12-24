@@ -99,9 +99,22 @@ object RetrofitClient {
         false
     }
     
+    // Any successful non-GET request may change server data (log/review, like,
+    // follow, list, watchlist, profile, ticket). Bump the in-memory cache
+    // version so main tabs refresh silently on their next resume.
+    private val cacheInvalidationInterceptor = Interceptor { chain ->
+        val request = chain.request()
+        val response = chain.proceed(request)
+        if (request.method != "GET" && response.isSuccessful) {
+            com.komputerkit.moview.util.AppCache.invalidate()
+        }
+        response
+    }
+
     private val okHttpClient = OkHttpClient.Builder()
         .addInterceptor(deviceUserAgentInterceptor)
         .addInterceptor(authInterceptor)
+        .addInterceptor(cacheInvalidationInterceptor)
         .addInterceptor(errorReportingInterceptor)
         .addInterceptor(loggingInterceptor)
         .addInterceptor(connectionCloseInterceptor)

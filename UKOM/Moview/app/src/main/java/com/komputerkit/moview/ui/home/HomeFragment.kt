@@ -79,6 +79,7 @@ class HomeFragment : Fragment(), SwipeRefreshLayout.OnRefreshListener {
     override fun onResume() {
         super.onResume()
         clearResidualKeyboardState()
+        viewModel.onTabResumed()
     }
 
     /**
@@ -178,7 +179,9 @@ class HomeFragment : Fragment(), SwipeRefreshLayout.OnRefreshListener {
         // Placeholder until the first payload lands; on back-navigation the data is
         // already cached so the skeleton is never shown again. While loading, the
         // real content is GONE (not just covered) so no stale UI can show through.
-        if (skeletonDismissed) {
+        val hasCachedData = !viewModel.popularMovies.value.isNullOrEmpty()
+        if (skeletonDismissed || hasCachedData) {
+            skeletonDismissed = true
             binding.skeletonContainer.visibility = View.GONE
             // Returning from a sub-screen / recreation: paint the restored tab AND
             // its content from the same source, before the first frame. Without

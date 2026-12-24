@@ -78,7 +78,8 @@ class ProfileFragment : Fragment() {
         // Placeholder only for the first load; a recreated view (back-navigation)
         // already has the data in the ViewModel. While loading, the real content is
         // GONE (not just covered) so no stale UI can show through the pulse.
-        if (skeletonDismissed) {
+        if (skeletonDismissed || viewModel.userName.value != null) {
+            skeletonDismissed = true
             binding.skeletonContainer.visibility = View.GONE
         } else {
             SkeletonLoader.show(binding.skeletonContainer, binding.swipeRefresh)
@@ -121,10 +122,9 @@ class ProfileFragment : Fragment() {
         
         Log.d("ProfileFragment", "onResume() - currentUserId: $currentUserId, requestedUserId: $requestedUserId, targetUserId: $targetUserId, isOwnProfile: $isOwnProfile")
         
-        // Reload profile data with correct userId. `force` bypasses the "already loaded"
-        // guard so recent activity and the review/diary counters reflect an entry that was
-        // just edited (e.g. a log turned into a review).
-        viewModel.loadProfileData(targetUserId, force = true)
+        // Refresh silently only when the in-memory cache is stale (2 min) or a
+        // data-changing action happened; otherwise keep the cached profile.
+        viewModel.refreshIfStale(targetUserId)
         
         // Reload follow status if viewing another user's profile
         if (!isOwnProfile) {
